@@ -179,3 +179,131 @@ export const downloadElementAsPdf = async (
 export const printElement = (): void => {
   window.print();
 };
+
+export interface PaginatedPdfOptions {
+  container: HTMLElement | null;
+  filename: string;
+  footerLabel?: string;
+  blockSelector?: string;
+}
+
+/**
+ * Multi-page A4 PDF exporter that captures logical `[data-pdf-block]` sections/chunks
+ * and packs them onto A4 pages cleanly without slicing rows across page breaks.
+ */
+export const downloadPaginatedBlocksAsPdf = async ({
+  container,
+  filename,
+  footerLabel = 'CONFIDENTIAL — INTERNAL MANAGEMENT BRIEFING',
+  blockSelector = '[data-pdf-block]',
+}: PaginatedPdfOptions): Promise<void> => {
+  if (!container) {
+    console.error('Target container not found for paginated PDF export');
+    window.print();
+    return;
+  }
+
+  if (document.fonts && document.fonts.ready) {
+    try {
+      await document.fonts.ready;
+    } catch {
+      // Continue even if font readiness rejects
+    }
+  }
+
+  const blockNodes = Array.from(container.querySelectorAll<HTMLElement>(blockSelector));
+  if (blockNodes.length === 0) {
+    await downloadElementAsPdf({ element: container, filename, fitToSinglePage: false });
+    return;
+  }
+
+  try {
+    const a4WidthMm = 210;
+    const a4HeightMm = 297;
+    const marginMm = 7;
+    const footerReserveMm = 7;
+    const printableWidthMm = a4WidthMm - marginMm * 2; // 196mm
+    const maxContentBottomMm = a4HeightMm - marginMm - footerReserveMm; // 283mm
+    const blockGapMm = 3;
+
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+      compress: true,
+    });
+
+    let cursorY = marginMm;
+
+    for (const block of blockNodes) {
+      const dataUrl = await htmlToImage.toPng(block, {
+        quality: 1.0,
+        pixelRatio: 2.2,
+        backgroundColor: '#ffffff',
+        filter: (node) => {
+          if (node instanceof HTMLElement) {
+            if (node.classList.contains('print:hidden') || node.classList.contains('no-print')) {
+              return false;
+            }
+          }
+          return true;
+        },
+      });
+
+      const img = new Image();
+      img.src = dataUrl;
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+      });
+
+      const aspectRatio = img.height / img.width;
+      const heightMm = printableWidthMm * aspectRatio;
+      const maxPageContentHeightMm = maxContentBottomMm - marginMm;
+
+      if (heightMm <= maxPageContentHeightMm) {
+        if (cursorY + heightMm > maxContentBottomMm && cursorY > marginMm + 0.5) {
+          pdf.addPage();
+          cursorY = marginMm;
+        }
+        pdf.addImage(dataUrl, 'PNG', marginMm, cursorY, printableWidthMm, heightMm, undefined, 'FAST');
+        cursorY += heightMm + blockGapMm;
+      } else {
+        // Extremely tall single block fallback: start fresh page and scale proportionally to fit page height
+        if (cursorY > marginMm + 0.5) {
+          pdf.addPage();
+          cursorY = marginMm;
+        }
+        const scale = maxPageContentHeightMm / heightMm;
+        const scaledW = printableWidthMm * scale;
+        const offsetX = (a4WidthMm - scaledW) / 2;
+        pdf.addImage(dataUrl, 'PNG', offsetX, marginMm, scaledW, maxPageContentHeightMm, undefined, 'FAST');
+        cursorY = maxContentBottomMm + 1;
+      }
+    }
+
+    const totalPages = pdf.getNumberOfPages();
+    const generatedStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    for (let page = 1; page <= totalPages; page++) {
+      pdf.setPage(page);
+      pdf.setDrawColor(203, 213, 225);
+      pdf.setLineWidth(0.25);
+      pdf.line(marginMm, a4HeightMm - 9.5, a4WidthMm - marginMm, a4HeightMm - 9.5);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(7.5);
+      pdf.setTextColor(100, 116, 139);
+      pdf.text(`${footerLabel}  ·  Generated ${generatedStamp}`, marginMm, a4HeightMm - 5.5);
+      pdf.text(`Page ${page} of ${totalPages}`, a4WidthMm - marginMm, a4HeightMm - 5.5, {
+        align: 'right',
+      });
+    }
+
+    const cleanFilename = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
+    pdf.save(cleanFilename);
+  } catch (err) {
+    console.error('Paginated PDF rendering error, falling back to browser print:', err);
+    window.print();
+  }
+};
+

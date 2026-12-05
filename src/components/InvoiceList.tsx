@@ -26,6 +26,7 @@ import {
   TrendingDown,
   Calculator,
   Lock,
+  FileText,
 } from 'lucide-react';
 import {
   computeCustomerInvoiceFinance,
@@ -47,6 +48,7 @@ interface InvoiceListProps {
   onDownloadPdf: (invoice: FreightInvoice) => void;
   onSendCustomer: (invoice: FreightInvoice) => void;
   onCreateNew: () => void;
+  onOpenTeamReport?: (scopedInvoices: FreightInvoice[], isFiltered: boolean) => void;
 }
 
 export const InvoiceList: React.FC<InvoiceListProps> = ({
@@ -63,6 +65,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   onDownloadPdf,
   onSendCustomer,
   onCreateNew,
+  onOpenTeamReport,
 }) => {
   const t = translations[language];
   const [searchTerm, setSearchTerm] = useState('');
@@ -71,7 +74,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingInvoice, setDeletingInvoice] = useState<FreightInvoice | null>(null);
 
-  // Internal Overall Selling, Actual Cost & Profit/Loss KPIs across all invoices
+  // Internal Overall Selling, Actual Cost, Profit/Loss & Payment Collection KPIs across all invoices
   const plTotals = useMemo(() => {
     let totalSelling = 0;
     let totalActualCost = 0;
@@ -81,8 +84,18 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
     let lossCount = 0;
     let costedCount = 0;
 
+    let totalReceived = 0;
+    let totalPending = 0;
+    let overdueBalance = 0;
+    let overdueCount = 0;
+    let approachingBalance = 0;
+    let approachingCount = 0;
+    let paidInvoiceCount = 0;
+
     invoices.forEach((inv) => {
       const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+      const fin = computeCustomerInvoiceFinance(inv);
+
       totalSelling += pl.sellingJpy;
       totalActualCost += pl.actualCostJpy;
       if (pl.hasCostEntered) costedCount += 1;
@@ -93,11 +106,27 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
         totalLoss += Math.abs(pl.netProfitLossJpy);
         lossCount += 1;
       }
+
+      totalReceived += fin.receivedJpy;
+      totalPending += fin.outstandingJpy;
+      if (fin.receivedJpy > 0) paidInvoiceCount += 1;
+
+      if (fin.outstandingJpy > 0) {
+        if (fin.deadlineInfo.isOverdue || fin.displayStatus === 'Overdue') {
+          overdueBalance += fin.outstandingJpy;
+          overdueCount += 1;
+        } else if (fin.deadlineInfo.isApproaching) {
+          approachingBalance += fin.outstandingJpy;
+          approachingCount += 1;
+        }
+      }
     });
 
     const netProfitLoss = totalSelling - totalActualCost;
     const marginPct =
       totalSelling > 0 ? Math.round((netProfitLoss / totalSelling) * 1000) / 10 : 0;
+    const collectionRatePct =
+      totalSelling > 0 ? Math.round((totalReceived / totalSelling) * 1000) / 10 : 0;
 
     return {
       totalSelling,
@@ -109,6 +138,14 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       profitCount,
       lossCount,
       costedCount,
+      totalReceived,
+      totalPending,
+      overdueBalance,
+      overdueCount,
+      approachingBalance,
+      approachingCount,
+      paidInvoiceCount,
+      collectionRatePct,
     };
   }, [invoices, shippingPayments]);
 
@@ -208,12 +245,21 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   const isFilteringActive =
     searchTerm.trim().length > 0 || statusFilter !== 'ALL' || plFilter !== 'ALL';
 
+  const handleTriggerTeamReport = () => {
+    if (!onOpenTeamReport) return;
+    const scoped =
+      selectedIds.length > 0
+        ? invoices.filter((i) => selectedIds.includes(i.id))
+        : filteredInvoices;
+    onOpenTeamReport(scoped, isFilteringActive || selectedIds.length > 0);
+  };
+
   return (
     <div className="space-y-4">
-      {/* INTERNAL PROFIT & LOSS SUMMARY DASHBOARD (Hidden from Customer PDF) */}
+      {/* INTERNAL PROFIT & LOSS + PAYMENT BRIEFING SUMMARY (Hidden from Customer PDF) */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[10px] font-bold uppercase tracking-wider">
               <Lock className="w-3 h-3" /> Internal Accounting
             </span>
@@ -221,9 +267,26 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
               Selling Price, Actual Shipping Line Cost &amp; Net Profit/Loss Summary
             </h3>
           </div>
-          <span className="text-[11px] text-slate-500">
-            Single entry linked via Booking No · Excludes provisional quotations
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-slate-500 hidden lg:inline">
+              Single entry linked via Booking No · Excludes provisional quotes
+            </span>
+            {onOpenTeamReport && (
+              <button
+                type="button"
+                onClick={handleTriggerTeamReport}
+                className="px-3 py-1.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg shadow-xs flex items-center gap-1.5 transition-colors"
+                title="Generate detailed Team Briefing PDF with P&L, Overdue Payments, Received Payments & Shipping Line Payables"
+              >
+                <FileText className="w-3.5 h-3.5 text-amber-300" />
+                <span>
+                  Team Briefing PDF (P&amp;L, Overdue &amp; Received)
+                  {selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -300,6 +363,63 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             <div className="text-[10.5px] font-semibold text-slate-600 mt-0.5">
               Net Margin: {plTotals.marginPct}%
             </div>
+          </div>
+        </div>
+
+        {/* Received Payment & Overdue Payment Breakdown Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-200/80">
+          <div className="bg-emerald-50/60 border border-emerald-200 rounded-lg px-3 py-2 flex items-center justify-between">
+            <div>
+              <div className="text-[10px] font-bold uppercase text-emerald-800">
+                Received Payment (Customer)
+              </div>
+              <div className="text-sm font-mono font-extrabold text-emerald-800 tabular-nums">
+                ¥{plTotals.totalReceived.toLocaleString()}
+              </div>
+            </div>
+            <span className="text-[10.5px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+              {plTotals.collectionRatePct}% ({plTotals.paidInvoiceCount} inv)
+            </span>
+          </div>
+
+          <div
+            className={`border rounded-lg px-3 py-2 flex items-center justify-between ${
+              plTotals.overdueBalance > 0
+                ? 'bg-rose-50 border-rose-300'
+                : 'bg-slate-50 border-slate-200'
+            }`}
+          >
+            <div>
+              <div className="text-[10px] font-bold uppercase text-rose-800">
+                Overdue Payment (Follow-Up)
+              </div>
+              <div className="text-sm font-mono font-extrabold text-rose-700 tabular-nums">
+                ¥{plTotals.overdueBalance.toLocaleString()}
+              </div>
+            </div>
+            <span
+              className={`text-[10.5px] font-bold px-2 py-0.5 rounded ${
+                plTotals.overdueCount > 0
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-emerald-100 text-emerald-800'
+              }`}
+            >
+              {plTotals.overdueCount} Overdue
+            </span>
+          </div>
+
+          <div className="bg-amber-50/50 border border-amber-200 rounded-lg px-3 py-2 flex items-center justify-between">
+            <div>
+              <div className="text-[10px] font-bold uppercase text-amber-900">
+                Total Pending / Due ≤5d
+              </div>
+              <div className="text-sm font-mono font-extrabold text-slate-900 tabular-nums">
+                ¥{plTotals.totalPending.toLocaleString()}
+              </div>
+            </div>
+            <span className="text-[10.5px] font-semibold text-amber-900 bg-amber-100 px-2 py-0.5 rounded font-mono">
+              ≤5d: ¥{plTotals.approachingBalance.toLocaleString()} ({plTotals.approachingCount})
+            </span>
           </div>
         </div>
       </div>

@@ -5,7 +5,10 @@ import {
   Quotation,
   ShippingLinePayment,
 } from '../types';
-import { computeOverallProfitLossSummary } from '../utils/interconnection';
+import {
+  computeOverallProfitLossSummary,
+  computeCustomerInvoiceFinance,
+} from '../utils/interconnection';
 import {
   FileText,
   Receipt,
@@ -15,6 +18,7 @@ import {
   Anchor,
   Calculator,
   AlertTriangle,
+  Download,
 } from 'lucide-react';
 
 interface StatsOverviewProps {
@@ -27,6 +31,7 @@ interface StatsOverviewProps {
   onSelectInvoicesTab: () => void;
   onSelectCustomerPaymentsTab?: () => void;
   onSelectShippingPaymentsTab?: () => void;
+  onOpenTeamReport?: () => void;
 }
 
 export const StatsOverview: React.FC<StatsOverviewProps> = ({
@@ -35,16 +40,50 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
   quotations = [],
   shippingPayments = [],
   onSelectBookingsTab,
-  onSelectQuotationsTab,
   onSelectInvoicesTab,
   onSelectCustomerPaymentsTab,
   onSelectShippingPaymentsTab,
+  onOpenTeamReport,
 }) => {
   const pl = computeOverallProfitLossSummary(quotations, invoices, shippingPayments);
   const activeBookingsCount = bookings.filter((b) => b.status === 'CONFIRMED').length;
 
+  const paymentSummary = invoices.reduce(
+    (acc, inv) => {
+      const fin = computeCustomerInvoiceFinance(inv);
+      acc.receivedJpy += fin.receivedJpy;
+      if (fin.outstandingJpy > 0 && (fin.deadlineInfo.isOverdue || fin.displayStatus === 'Overdue')) {
+        acc.overdueJpy += fin.outstandingJpy;
+        acc.overdueCount += 1;
+      }
+      return acc;
+    },
+    { receivedJpy: 0, overdueJpy: 0, overdueCount: 0 }
+  );
+
   return (
     <div className="space-y-3 sm:space-y-4 mb-4 sm:mb-6">
+      {onOpenTeamReport && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-900 text-white rounded-xl px-4 py-2.5 shadow-xs">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider">
+              Team Briefing
+            </span>
+            <span className="font-semibold text-slate-100">
+              Selling, Actual SL Cost, Net P&amp;L, Overdue &amp; Received Payments Summary
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenTeamReport}
+            className="px-3.5 py-1.5 text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white rounded-lg flex items-center justify-center gap-1.5 shadow-sm transition-colors shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download Team P&amp;L &amp; Payments PDF</span>
+          </button>
+        </div>
+      )}
+
       {/* Row 1: Financial Profitability Summary (Selling Amount, Actual Shipping Line Cost, Net Profit/Loss, Operations) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Card 1: Total Selling / Revenue */}
@@ -175,7 +214,7 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
           }`}
         >
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
                 Pending Customer Payments
               </span>
@@ -189,8 +228,13 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
             <div className="mt-1 text-xl font-extrabold font-mono text-slate-900 tabular-nums">
               ¥{pl.pendingCustomerJpy.toLocaleString()}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">
-              Click to track customer receivables &amp; due date deadlines
+            <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-3">
+              <span className="text-emerald-700 font-semibold">
+                Received: ¥{paymentSummary.receivedJpy.toLocaleString()}
+              </span>
+              <span className={paymentSummary.overdueJpy > 0 ? 'text-rose-700 font-bold' : 'text-slate-500'}>
+                Overdue: ¥{paymentSummary.overdueJpy.toLocaleString()} ({paymentSummary.overdueCount})
+              </span>
             </div>
           </div>
           <div

@@ -1,0 +1,1419 @@
+import React, { useState, useMemo, useRef, useEffect } from 'react';
+import {
+  FreightInvoice,
+  ShippingLinePayment,
+  Quotation,
+  CompanyProfile,
+  BookingConfirmation,
+} from '../types';
+import {
+  computeCustomerInvoiceFinance,
+  computeInvoiceProfitLoss,
+  computeShippingPaymentFinance,
+  isQuotationConfirmedForBusiness,
+} from '../utils/interconnection';
+import { downloadPaginatedBlocksAsPdf, printElement } from '../utils/pdfExport';
+import { CompanyLogo } from './CompanyLogo';
+import { JapaneseSeal } from './JapaneseSeal';
+import {
+  X,
+  Download,
+  Printer,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
+  TrendingUp,
+  TrendingDown,
+  FileText,
+  Calendar,
+  Anchor,
+  Clock,
+  Check,
+  ShieldAlert,
+} from 'lucide-react';
+
+export interface TeamFinanceReportModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  invoices: FreightInvoice[];
+  filteredInvoices?: FreightInvoice[];
+  isFilteredViewActive?: boolean;
+  bookings?: BookingConfirmation[];
+  quotations?: Quotation[];
+  shippingPayments?: ShippingLinePayment[];
+  company: CompanyProfile;
+  preparedByName?: string;
+}
+
+type DateScope = 'ALL' | 'CURRENT_FILTER' | 'THIS_MONTH' | 'LAST_30_DAYS' | 'CUSTOM';
+
+function chunkArray<T>(items: T[], size: number): T[][] {
+  if (items.length === 0) return [];
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
+  isOpen,
+  onClose,
+  invoices,
+  filteredInvoices,
+  isFilteredViewActive = false,
+  quotations = [],
+  shippingPayments = [],
+  company,
+  preparedByName = 'Management / Admin',
+}) => {
+  const [scope, setScope] = useState<DateScope>(
+    isFilteredViewActive && filteredInvoices && filteredInvoices.length > 0
+      ? 'CURRENT_FILTER'
+      : 'ALL'
+  );
+  const [fromDate, setFromDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(1);
+    return d.toISOString().slice(0, 10);
+  });
+  const [toDate, setToDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [teamNote, setTeamNote] = useState<string>('');
+
+  // Report Sections Toggle
+  const [includeSummary, setIncludeSummary] = useState(true);
+  const [includeOverdue, setIncludeOverdue] = useState(true);
+  const [includeReceived, setIncludeReceived] = useState(true);
+  const [includeShipmentPL, setIncludeShipmentPL] = useState(true);
+  const [includeUpcomingAndSL, setIncludeUpcomingAndSL] = useState(true);
+
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadSuccess, setDownloadSuccess] = useState(false);
+  const reportContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (isFilteredViewActive && filteredInvoices && filteredInvoices.length > 0) {
+      setScope('CURRENT_FILTER');
+    } else {
+      setScope('ALL');
+    }
+    setDownloadSuccess(false);
+  }, [isOpen, isFilteredViewActive, filteredInvoices]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [isOpen, onClose]);
+
+  const scopedInvoices = useMemo(() => {
+    if (scope === 'CURRENT_FILTER' && filteredInvoices) {
+      return filteredInvoices;
+    }
+    if (scope === 'THIS_MONTH') {
+      const now = new Date();
+      const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      return invoices.filter((inv) => (inv.date || '').startsWith(prefix));
+    }
+    if (scope === 'LAST_30_DAYS') {
+      const cutoff = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+      return invoices.filter((inv) => (inv.date || '') >= cutoff);
+    }
+    if (scope === 'CUSTOM') {
+      return invoices.filter((inv) => {
+        const d = inv.date || '';
+        if (fromDate && d < fromDate) return false;
+        if (toDate && d > toDate) return false;
+        return true;
+      });
+    }
+    return invoices;
+  }, [scope, invoices, filteredInvoices, fromDate, toDate]);
+
+  // Scoped Shipping Line Payments (matched via Booking No when filtered, or all when ALL)
+  const scopedShippingPayments = useMemo(() => {
+    if (scope === 'ALL') return shippingPayments;
+    const bkSet = new Set(
+      scopedInvoices.map((i) => (i.bookingNo || '').trim().toUpperCase()).filter(Boolean)
+    );
+    const idSet = new Set(
+      scopedInvoices.map((i) => i.linkedShippingPaymentId).filter(Boolean) as string[]
+    );
+    return shippingPayments.filter((p) => {
+      if (idSet.has(p.id)) return true;
+      const pBk = (p.bookingNo || '').trim().toUpperCase();
+      if (pBk && bkSet.has(pBk)) return true;
+      return false;
+    });
+  }, [scope, scopedInvoices, shippingPayments]);
+
+  const analytics = useMemo(() => {
+    const rows = scopedInvoices.map((inv) => {
+      const fin = computeCustomerInvoiceFinance(inv);
+      const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+      return { invoice: inv, finance: fin, pl };
+    });
+
+    let totalSellingJpy = 0;
+    let totalActualCostJpy = 0;
+    let totalProfitJpy = 0;
+    let totalLossJpy = 0;
+    let profitCount = 0;
+    let lossCount = 0;
+    let costedCount = 0;
+
+    let totalReceivedJpy = 0;
+    let totalOutstandingJpy = 0;
+    let overdueBalanceJpy = 0;
+    let approachingBalanceJpy = 0;
+    let upcomingSafeBalanceJpy = 0;
+
+    rows.forEach(({ finance, pl }) => {
+      totalSellingJpy += pl.sellingJpy;
+      totalActualCostJpy += pl.actualCostJpy;
+      if (pl.hasCostEntered) costedCount += 1;
+      if (pl.netProfitLossJpy >= 0) {
+        totalProfitJpy += pl.netProfitLossJpy;
+        profitCount += 1;
+      } else {
+        totalLossJpy += Math.abs(pl.netProfitLossJpy);
+        lossCount += 1;
+      }
+
+      totalReceivedJpy += finance.receivedJpy;
+      totalOutstandingJpy += finance.outstandingJpy;
+
+      if (finance.outstandingJpy > 0) {
+        if (finance.deadlineInfo.isOverdue || finance.displayStatus === 'Overdue') {
+          overdueBalanceJpy += finance.outstandingJpy;
+        } else if (finance.deadlineInfo.isApproaching) {
+          approachingBalanceJpy += finance.outstandingJpy;
+        } else {
+          upcomingSafeBalanceJpy += finance.outstandingJpy;
+        }
+      }
+    });
+
+    const netProfitLossJpy = totalSellingJpy - totalActualCostJpy;
+    const netMarginPct =
+      totalSellingJpy > 0 ? Math.round((netProfitLossJpy / totalSellingJpy) * 1000) / 10 : 0;
+    const collectionRatePct =
+      totalSellingJpy > 0 ? Math.round((totalReceivedJpy / totalSellingJpy) * 1000) / 10 : 0;
+
+    // 1. Overdue & Urgent Approaching Due List (strictly Overdue first, then Approaching <= 5 days)
+    const overdueOnlyRows = rows
+      .filter(
+        ({ finance }) =>
+          finance.outstandingJpy > 0 &&
+          (finance.deadlineInfo.isOverdue || finance.displayStatus === 'Overdue')
+      )
+      .sort(
+        (a, b) =>
+          (a.finance.deadlineInfo.diffDays ?? 0) - (b.finance.deadlineInfo.diffDays ?? 0)
+      );
+
+    const approachingDueRows = rows
+      .filter(
+        ({ finance }) =>
+          finance.outstandingJpy > 0 &&
+          !finance.deadlineInfo.isOverdue &&
+          finance.displayStatus !== 'Overdue' &&
+          finance.deadlineInfo.isApproaching
+      )
+      .sort(
+        (a, b) =>
+          (a.finance.deadlineInfo.diffDays ?? 999) - (b.finance.deadlineInfo.diffDays ?? 999)
+      );
+
+    const urgentReceivableRows = [...overdueOnlyRows, ...approachingDueRows];
+
+    // 2. Received Payments Detail (Paid in full or partially paid)
+    const receivedRows = rows
+      .filter(({ finance }) => finance.receivedJpy > 0)
+      .sort((a, b) => {
+        const aDate = a.invoice.lastPaymentDate || a.invoice.date || '';
+        const bDate = b.invoice.lastPaymentDate || b.invoice.date || '';
+        return bDate.localeCompare(aDate);
+      });
+
+    // 3. Upcoming Safe Receivables (Not overdue & not due within 5 days)
+    const upcomingSafeRows = rows
+      .filter(
+        ({ finance }) =>
+          finance.outstandingJpy > 0 &&
+          !finance.deadlineInfo.isOverdue &&
+          finance.displayStatus !== 'Overdue' &&
+          !finance.deadlineInfo.isApproaching
+      )
+      .sort((a, b) =>
+        (a.invoice.paymentDueDate || '9999-12-31').localeCompare(
+          b.invoice.paymentDueDate || '9999-12-31'
+        )
+      );
+
+    // 4. Cost Missing & Loss Alerts (things team must fix)
+    const missingCostRows = rows.filter(({ pl }) => !pl.hasCostEntered);
+    const lossMakingRows = rows.filter(({ pl }) => pl.isLoss);
+    const missingDueDateRows = rows.filter(
+      ({ invoice, finance }) => finance.outstandingJpy > 0 && !(invoice.paymentDueDate || '').trim()
+    );
+
+    // 5. Shipping Line Payables Summary
+    let slPayableJpy = 0;
+    let slPaidJpy = 0;
+    let slPendingJpy = 0;
+    let slUrgentCount = 0;
+    const slRows = scopedShippingPayments
+      .map((p) => {
+        const fin = computeShippingPaymentFinance(p);
+        slPayableJpy += fin.payableJpy;
+        slPaidJpy += fin.paidJpy;
+        slPendingJpy += fin.outstandingJpy;
+        if (fin.outstandingJpy > 0 && fin.deadlineInfo.isUrgentRed) slUrgentCount += 1;
+        return { payment: p, finance: fin };
+      })
+      .sort((a, b) => {
+        const aUnpaid = a.finance.outstandingJpy > 0 ? 0 : 1;
+        const bUnpaid = b.finance.outstandingJpy > 0 ? 0 : 1;
+        if (aUnpaid !== bUnpaid) return aUnpaid - bUnpaid;
+        return (a.payment.paymentDeadline || '9999-12-31').localeCompare(
+          b.payment.paymentDeadline || '9999-12-31'
+        );
+      });
+
+    const excludedQuotesCount = quotations.filter((q) => !isQuotationConfirmedForBusiness(q)).length;
+    const netCashPositionJpy = totalReceivedJpy - slPaidJpy;
+
+    return {
+      rows,
+      totalSellingJpy,
+      totalActualCostJpy,
+      totalProfitJpy,
+      totalLossJpy,
+      netProfitLossJpy,
+      netMarginPct,
+      profitCount,
+      lossCount,
+      costedCount,
+      totalReceivedJpy,
+      collectionRatePct,
+      totalOutstandingJpy,
+      overdueBalanceJpy,
+      approachingBalanceJpy,
+      upcomingSafeBalanceJpy,
+      overdueOnlyRows,
+      approachingDueRows,
+      urgentReceivableRows,
+      receivedRows,
+      upcomingSafeRows,
+      missingCostRows,
+      lossMakingRows,
+      missingDueDateRows,
+      slPayableJpy,
+      slPaidJpy,
+      slPendingJpy,
+      slUrgentCount,
+      slRows,
+      excludedQuotesCount,
+      netCashPositionJpy,
+    };
+  }, [scopedInvoices, shippingPayments, scopedShippingPayments, quotations]);
+
+  if (!isOpen) return null;
+
+  const scopeLabel =
+    scope === 'ALL'
+      ? `All Shipments (${scopedInvoices.length})`
+      : scope === 'CURRENT_FILTER'
+      ? `Filtered Selection (${scopedInvoices.length})`
+      : scope === 'THIS_MONTH'
+      ? `Current Month (${new Date().toISOString().slice(0, 7)})`
+      : scope === 'LAST_30_DAYS'
+      ? 'Last 30 Days'
+      : `Custom Range (${fromDate || 'Start'} to ${toDate || 'Today'})`;
+
+  const urgentChunks = chunkArray(analytics.urgentReceivableRows, 11);
+  const receivedChunks = chunkArray(analytics.receivedRows, 11);
+  const shipmentChunks = chunkArray(analytics.rows, 12);
+  const slPendingRows = analytics.slRows.filter((r) => r.finance.outstandingJpy > 0);
+  const slChunks = chunkArray(slPendingRows, 10);
+  const upcomingChunks = chunkArray(analytics.upcomingSafeRows, 10);
+
+  const handleDownloadPdf = async () => {
+    if (!reportContainerRef.current) return;
+    try {
+      setIsDownloading(true);
+      await new Promise((r) => setTimeout(r, 80));
+      const todayStamp = new Date().toISOString().slice(0, 10);
+      await downloadPaginatedBlocksAsPdf({
+        container: reportContainerRef.current,
+        filename: `Team_ProfitLoss_Payments_Report_${todayStamp}.pdf`,
+        footerLabel: `${company.companyNameEn || 'YOKOHAMA TRADING & LOGISTICS'} · INTERNAL TEAM BRIEFING`,
+      });
+      setDownloadSuccess(true);
+      setTimeout(() => setDownloadSuccess(false), 3500);
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto print:bg-white print:p-0 print:static"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="bg-slate-100 rounded-xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col overflow-hidden print:max-h-none print:shadow-none print:rounded-none print:bg-white"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Modal Action Bar (Not Printed) */}
+        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[10px] font-bold uppercase tracking-wider">
+                Team Briefing Report
+              </span>
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                Selling, Actual Shipping Cost, P&amp;L, Overdue &amp; Received Payments PDF
+              </h3>
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Clean multi-page A4 executive report designed for sharing status &amp; payment follow-ups with your team.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              disabled={isDownloading}
+              className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-60"
+            >
+              {isDownloading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Generating PDF...</span>
+                </>
+              ) : downloadSuccess ? (
+                <>
+                  <Check className="w-4 h-4 text-emerald-300" />
+                  <span>PDF Downloaded!</span>
+                </>
+              ) : (
+                <>
+                  <Download className="w-4 h-4" />
+                  <span>Download Professional PDF</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => printElement()}
+              className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-300 flex items-center gap-1.5"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100"
+              aria-label="Close report"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Report Configuration Controls (Not Printed) */}
+        <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-2.5 space-y-2.5 text-xs shrink-0 print:hidden">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-sky-700" />
+              <span className="font-bold text-slate-700">Period / Scope:</span>
+              <select
+                value={scope}
+                onChange={(e) => setScope(e.target.value as DateScope)}
+                className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-xs font-semibold text-slate-800"
+              >
+                {isFilteredViewActive && filteredInvoices && filteredInvoices.length > 0 && (
+                  <option value="CURRENT_FILTER">
+                    Current Filtered / Selected ({filteredInvoices.length})
+                  </option>
+                )}
+                <option value="ALL">All Invoices ({invoices.length})</option>
+                <option value="THIS_MONTH">This Month</option>
+                <option value="LAST_30_DAYS">Last 30 Days</option>
+                <option value="CUSTOM">Custom Date Range</option>
+              </select>
+            </div>
+
+            {scope === 'CUSTOM' && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
+                />
+                <span className="text-slate-500">to</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
+                />
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 ml-auto">
+              <label className="inline-flex items-center gap-1 cursor-pointer font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={includeSummary}
+                  onChange={(e) => setIncludeSummary(e.target.checked)}
+                  className="rounded border-slate-300 text-sky-600"
+                />
+                KPI Summary
+              </label>
+              <label className="inline-flex items-center gap-1 cursor-pointer font-semibold text-rose-700">
+                <input
+                  type="checkbox"
+                  checked={includeOverdue}
+                  onChange={(e) => setIncludeOverdue(e.target.checked)}
+                  className="rounded border-slate-300 text-rose-600"
+                />
+                Overdue ({analytics.overdueOnlyRows.length})
+              </label>
+              <label className="inline-flex items-center gap-1 cursor-pointer font-semibold text-emerald-700">
+                <input
+                  type="checkbox"
+                  checked={includeReceived}
+                  onChange={(e) => setIncludeReceived(e.target.checked)}
+                  className="rounded border-slate-300 text-emerald-600"
+                />
+                Received ({analytics.receivedRows.length})
+              </label>
+              <label className="inline-flex items-center gap-1 cursor-pointer font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={includeShipmentPL}
+                  onChange={(e) => setIncludeShipmentPL(e.target.checked)}
+                  className="rounded border-slate-300 text-sky-600"
+                />
+                Shipment P&amp;L ({analytics.rows.length})
+              </label>
+              <label className="inline-flex items-center gap-1 cursor-pointer font-semibold text-amber-800">
+                <input
+                  type="checkbox"
+                  checked={includeUpcomingAndSL}
+                  onChange={(e) => setIncludeUpcomingAndSL(e.target.checked)}
+                  className="rounded border-slate-300 text-amber-600"
+                />
+                SL Payables &amp; Checklist
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-slate-600 shrink-0">Team Note (Optional):</span>
+            <input
+              type="text"
+              value={teamNote}
+              onChange={(e) => setTeamNote(e.target.value)}
+              placeholder="e.g. Priority: Follow up overdue customers today and update pending shipping line bills before Friday."
+              className="flex-1 bg-white border border-slate-300 rounded-md px-2.5 py-1 text-xs text-slate-800"
+            />
+          </div>
+        </div>
+
+        {/* Scrollable Preview Sheet (794px A4 width) */}
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-200/70 print:p-0 print:bg-white print:overflow-visible">
+          <div
+            ref={reportContainerRef}
+            className="mx-auto w-[794px] max-w-[794px] bg-white shadow-xl border border-slate-300 p-5 space-y-4 print:shadow-none print:border-none print:p-0"
+            style={{ boxSizing: 'border-box' }}
+          >
+            {/* BLOCK 1: CORPORATE HEADER & REPORT METADATA */}
+            <div data-pdf-block="header" className="bg-white pb-2">
+              <div className="flex items-start justify-between gap-4 pb-3 border-b-2 border-slate-800">
+                <div className="flex items-center gap-3">
+                  <CompanyLogo
+                    customLogoUrl={company.customLogoUrl}
+                    size="document"
+                    className="max-h-[60px]"
+                  />
+                  <div>
+                    <div className="text-base font-extrabold text-slate-900 tracking-tight">
+                      {company.companyNameEn}
+                    </div>
+                    <div className="text-[11px] text-slate-600 font-medium">
+                      {company.companyNameJp}
+                    </div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">
+                      TEL: {company.phone} · EMAIL: {company.email}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="text-right text-[10.5px] text-slate-600 space-y-0.5">
+                    <div className="inline-block px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[9.5px] font-bold uppercase tracking-wider">
+                      Internal Management &amp; Team Briefing
+                    </div>
+                    <div className="font-mono font-semibold text-slate-800 pt-0.5">
+                      Date: {new Date().toISOString().slice(0, 10)}
+                    </div>
+                    <div>Scope: <strong className="text-slate-900">{scopeLabel}</strong></div>
+                    <div>Prepared By: <strong className="text-slate-900">{preparedByName}</strong></div>
+                  </div>
+                  <JapaneseSeal text="社内管理報告" size="sm" />
+                </div>
+              </div>
+
+              <div className="mt-2.5 bg-slate-900 text-white px-4 py-2 rounded flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-extrabold tracking-wide uppercase">
+                    PROFIT &amp; LOSS, OVERDUE &amp; RECEIVED PAYMENT BRIEFING REPORT
+                  </div>
+                  <div className="text-[10.5px] text-slate-300">
+                    Selling Price vs. Actual Shipping Line Cost · Customer Collections · Carrier Deadlines · Action Items
+                  </div>
+                </div>
+                <div className="text-right font-mono text-[10.5px] text-amber-300 font-bold">
+                  {scopedInvoices.length} SHIPMENTS
+                </div>
+              </div>
+
+              {teamNote.trim() && (
+                <div className="mt-2.5 bg-amber-50 border-l-4 border-amber-500 px-3 py-2 text-xs text-slate-800">
+                  <strong className="text-amber-900 uppercase text-[10px] tracking-wider block">
+                    Manager&apos;s Note to Team:
+                  </strong>
+                  <span className="font-medium">{teamNote.trim()}</span>
+                </div>
+              )}
+            </div>
+
+            {/* BLOCK 2: EXECUTIVE FINANCIAL & CASHFLOW SUMMARY */}
+            {includeSummary && (
+              <div data-pdf-block="summary" className="bg-white space-y-2.5">
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 border-b border-slate-300 pb-1 flex items-center justify-between">
+                  <span>1. Executive Financial &amp; Payment Snapshot (Overall Summary)</span>
+                  <span className="text-[10px] font-normal text-slate-500">
+                    Currency: JPY (¥) · Provisional quotations excluded
+                  </span>
+                </div>
+
+                {/* Row 1: Selling, Actual Cost, Profit/Loss Breakdown, Net P&L */}
+                <div className="grid grid-cols-4 gap-2.5">
+                  <div className="border border-sky-300 bg-sky-50/70 rounded-lg p-2.5">
+                    <div className="text-[9.5px] font-bold uppercase text-sky-900">
+                      Total Selling Amount
+                    </div>
+                    <div className="text-base font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                      ¥{analytics.totalSellingJpy.toLocaleString()}
+                    </div>
+                    <div className="text-[9.5px] text-slate-600 mt-0.5">
+                      {scopedInvoices.length} confirmed invoice(s)
+                    </div>
+                  </div>
+
+                  <div className="border border-amber-300 bg-amber-50/70 rounded-lg p-2.5">
+                    <div className="text-[9.5px] font-bold uppercase text-amber-900">
+                      Actual Shipping Line Cost
+                    </div>
+                    <div className="text-base font-mono font-extrabold text-amber-950 mt-0.5 tabular-nums">
+                      ¥{analytics.totalActualCostJpy.toLocaleString()}
+                    </div>
+                    <div className="text-[9.5px] text-slate-600 mt-0.5">
+                      {analytics.costedCount}/{scopedInvoices.length} costed ({analytics.missingCostRows.length} pending)
+                    </div>
+                  </div>
+
+                  <div className="border border-slate-300 bg-slate-50 rounded-lg p-2.5">
+                    <div className="text-[9.5px] font-bold uppercase text-slate-700">
+                      Profit vs Loss Split
+                    </div>
+                    <div className="text-xs font-mono font-extrabold text-emerald-700 mt-0.5 tabular-nums">
+                      +¥{analytics.totalProfitJpy.toLocaleString()}{' '}
+                      <span className="text-[9.5px] font-sans text-slate-500">
+                        ({analytics.profitCount})
+                      </span>
+                    </div>
+                    <div className="text-xs font-mono font-extrabold text-rose-700 tabular-nums">
+                      -¥{analytics.totalLossJpy.toLocaleString()}{' '}
+                      <span className="text-[9.5px] font-sans text-slate-500">
+                        ({analytics.lossCount} loss)
+                      </span>
+                    </div>
+                  </div>
+
+                  <div
+                    className={`border-2 rounded-lg p-2.5 ${
+                      analytics.netProfitLossJpy >= 0
+                        ? 'border-emerald-500 bg-emerald-50/80'
+                        : 'border-rose-500 bg-rose-50'
+                    }`}
+                  >
+                    <div
+                      className={`text-[9.5px] font-extrabold uppercase flex items-center justify-between ${
+                        analytics.netProfitLossJpy >= 0 ? 'text-emerald-900' : 'text-rose-900'
+                      }`}
+                    >
+                      <span>Net {analytics.netProfitLossJpy >= 0 ? 'Profit' : 'Loss'}</span>
+                      {analytics.netProfitLossJpy >= 0 ? (
+                        <TrendingUp className="w-3.5 h-3.5 text-emerald-700" />
+                      ) : (
+                        <TrendingDown className="w-3.5 h-3.5 text-rose-700" />
+                      )}
+                    </div>
+                    <div
+                      className={`text-base font-mono font-extrabold mt-0.5 tabular-nums ${
+                        analytics.netProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                      }`}
+                    >
+                      {analytics.netProfitLossJpy >= 0 ? '+' : '-'}¥
+                      {Math.abs(analytics.netProfitLossJpy).toLocaleString()}
+                    </div>
+                    <div className="text-[9.5px] font-bold text-slate-700 mt-0.5">
+                      Net Margin: {analytics.netMarginPct}%
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 2: Payment Collection, Overdue, Approaching & SL Outflow */}
+                <div className="grid grid-cols-4 gap-2.5">
+                  <div className="border-2 border-emerald-400 bg-emerald-50/60 rounded-lg p-2.5">
+                    <div className="text-[9.5px] font-extrabold uppercase text-emerald-900">
+                      Received Payments (In)
+                    </div>
+                    <div className="text-base font-mono font-extrabold text-emerald-800 mt-0.5 tabular-nums">
+                      ¥{analytics.totalReceivedJpy.toLocaleString()}
+                    </div>
+                    <div className="text-[9.5px] font-semibold text-emerald-800 mt-0.5">
+                      {analytics.receivedRows.length} paid/partial · {analytics.collectionRatePct}% collected
+                    </div>
+                  </div>
+
+                  <div
+                    className={`border-2 rounded-lg p-2.5 ${
+                      analytics.overdueBalanceJpy > 0
+                        ? 'border-rose-500 bg-rose-50'
+                        : 'border-slate-200 bg-slate-50'
+                    }`}
+                  >
+                    <div className="text-[9.5px] font-extrabold uppercase text-rose-900">
+                      Overdue Payment (Urgent)
+                    </div>
+                    <div className="text-base font-mono font-extrabold text-rose-700 mt-0.5 tabular-nums">
+                      ¥{analytics.overdueBalanceJpy.toLocaleString()}
+                    </div>
+                    <div className="text-[9.5px] font-semibold text-rose-800 mt-0.5">
+                      {analytics.overdueOnlyRows.length} overdue invoice(s)
+                    </div>
+                  </div>
+
+                  <div className="border border-amber-300 bg-amber-50/50 rounded-lg p-2.5">
+                    <div className="text-[9.5px] font-bold uppercase text-amber-900">
+                      Due Soon / Pending Recv.
+                    </div>
+                    <div className="text-base font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                      ¥{(analytics.approachingBalanceJpy + analytics.upcomingSafeBalanceJpy).toLocaleString()}
+                    </div>
+                    <div className="text-[9.5px] text-amber-900 mt-0.5">
+                      Due ≤5d: ¥{analytics.approachingBalanceJpy.toLocaleString()} ({analytics.approachingDueRows.length})
+                    </div>
+                  </div>
+
+                  <div className="border border-slate-300 bg-slate-50 rounded-lg p-2.5">
+                    <div className="text-[9.5px] font-bold uppercase text-slate-700">
+                      Shipping Line Payables
+                    </div>
+                    <div className="text-xs font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                      Paid: ¥{analytics.slPaidJpy.toLocaleString()}
+                    </div>
+                    <div className="text-xs font-mono font-extrabold text-rose-700 tabular-nums">
+                      Due: ¥{analytics.slPendingJpy.toLocaleString()}
+                    </div>
+                    <div className="text-[9.5px] text-slate-500 mt-0.5">
+                      Net Cashflow: {analytics.netCashPositionJpy >= 0 ? '+' : '-'}¥
+                      {Math.abs(analytics.netCashPositionJpy).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* BLOCK 3: OVERDUE & URGENT CUSTOMER PAYMENTS IN DETAIL */}
+            {includeOverdue && (
+              <>
+                {analytics.urgentReceivableRows.length === 0 ? (
+                  <div
+                    data-pdf-block="overdue-empty"
+                    className="border border-emerald-300 bg-emerald-50/60 rounded-lg p-3 flex items-center gap-2.5 text-xs text-emerald-900"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <div>
+                      <strong>2. Overdue &amp; Urgent Customer Payments:</strong> Zero overdue or approaching-due invoices in this period. All customer receivables are current.
+                    </div>
+                  </div>
+                ) : (
+                  urgentChunks.map((chunk, chunkIdx) => {
+                    const isFirst = chunkIdx === 0;
+                    const isLast = chunkIdx === urgentChunks.length - 1;
+                    return (
+                      <div key={`urg-${chunkIdx}`} data-pdf-block={`overdue-${chunkIdx}`} className="bg-white">
+                        {isFirst && (
+                          <div className="bg-rose-700 text-white px-3 py-1.5 rounded-t flex items-center justify-between">
+                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-300" />
+                              <span>
+                                2. OVERDUE &amp; URGENT CUSTOMER PAYMENTS — PRIORITY TEAM FOLLOW-UP
+                              </span>
+                            </div>
+                            <span className="font-mono text-[10.5px] font-bold">
+                              Overdue: ¥{analytics.overdueBalanceJpy.toLocaleString()} · Due ≤5d: ¥
+                              {analytics.approachingBalanceJpy.toLocaleString()}
+                            </span>
+                          </div>
+                        )}
+                        <table className="w-full text-[10px] border-collapse border border-rose-300">
+                          <thead>
+                            <tr className="bg-rose-50 text-rose-950 font-bold border-b border-rose-300">
+                              <th className="p-1.5 border-r border-rose-200 text-left w-[14%]">Invoice #</th>
+                              <th className="p-1.5 border-r border-rose-200 text-left w-[22%]">Customer</th>
+                              <th className="p-1.5 border-r border-rose-200 text-left w-[18%]">Booking / B/L &amp; Route</th>
+                              <th className="p-1.5 border-r border-rose-200 text-left w-[15%]">Due Date &amp; Delay</th>
+                              <th className="p-1.5 border-r border-rose-200 text-right w-[10%]">Invoiced</th>
+                              <th className="p-1.5 border-r border-rose-200 text-right w-[10%]">Received</th>
+                              <th className="p-1.5 text-right w-[11%]">Balance Due</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {chunk.map(({ invoice, finance }, idx) => {
+                              const isOverdue =
+                                finance.deadlineInfo.isOverdue || finance.displayStatus === 'Overdue';
+                              return (
+                                <tr
+                                  key={invoice.id}
+                                  className={`border-b border-rose-100 ${
+                                    idx % 2 === 1 ? 'bg-rose-50/30' : 'bg-white'
+                                  }`}
+                                >
+                                  <td className="p-1.5 border-r border-rose-100 font-mono">
+                                    <div className="font-bold text-slate-900">{invoice.invoiceNo}</div>
+                                    <div className="text-[9px] text-slate-500">Inv: {invoice.date}</div>
+                                  </td>
+                                  <td className="p-1.5 border-r border-rose-100">
+                                    <div className="font-bold text-slate-900">{invoice.customerName}</div>
+                                    <div className="text-[9px] text-slate-500 truncate max-w-[160px]">
+                                      {invoice.customerAddress}
+                                    </div>
+                                  </td>
+                                  <td className="p-1.5 border-r border-rose-100 font-mono">
+                                    <div className="font-semibold text-slate-800">
+                                      BK: {invoice.bookingNo || 'Manual'}
+                                    </div>
+                                    <div className="text-[9px] text-slate-500">
+                                      {invoice.portFrom} → {invoice.portTo}
+                                    </div>
+                                  </td>
+                                  <td className="p-1.5 border-r border-rose-100">
+                                    <div className="font-mono font-bold text-rose-800">
+                                      {invoice.paymentDueDate || 'Not Set'}
+                                    </div>
+                                    <span
+                                      className={`inline-block px-1.5 py-0.2 rounded text-[8.5px] font-extrabold uppercase mt-0.5 ${
+                                        isOverdue
+                                          ? 'bg-rose-600 text-white'
+                                          : 'bg-amber-200 text-amber-950'
+                                      }`}
+                                    >
+                                      {finance.deadlineInfo.badgeLabel}
+                                    </span>
+                                  </td>
+                                  <td className="p-1.5 border-r border-rose-100 text-right font-mono tabular-nums">
+                                    ¥{finance.totalJpy.toLocaleString()}
+                                  </td>
+                                  <td className="p-1.5 border-r border-rose-100 text-right font-mono text-emerald-700 tabular-nums">
+                                    ¥{finance.receivedJpy.toLocaleString()}
+                                  </td>
+                                  <td className="p-1.5 text-right font-mono font-extrabold text-rose-700 tabular-nums">
+                                    ¥{finance.outstandingJpy.toLocaleString()}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                            {isLast && (
+                              <tr className="bg-rose-100/80 font-extrabold text-rose-950 border-t-2 border-rose-400">
+                                <td colSpan={4} className="p-1.5 text-right uppercase text-[9.5px]">
+                                  Total Overdue + Approaching Due Receivables ({analytics.urgentReceivableRows.length} invoices):
+                                </td>
+                                <td className="p-1.5 text-right font-mono tabular-nums">
+                                  ¥
+                                  {analytics.urgentReceivableRows
+                                    .reduce((s, r) => s + r.finance.totalJpy, 0)
+                                    .toLocaleString()}
+                                </td>
+                                <td className="p-1.5 text-right font-mono text-emerald-800 tabular-nums">
+                                  ¥
+                                  {analytics.urgentReceivableRows
+                                    .reduce((s, r) => s + r.finance.receivedJpy, 0)
+                                    .toLocaleString()}
+                                </td>
+                                <td className="p-1.5 text-right font-mono text-rose-800 tabular-nums">
+                                  ¥
+                                  {(
+                                    analytics.overdueBalanceJpy + analytics.approachingBalanceJpy
+                                  ).toLocaleString()}
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })
+                )}
+              </>
+            )}
+
+            {/* BLOCK 4: RECEIVED PAYMENTS IN DETAIL */}
+            {includeReceived && (
+              <>
+                {analytics.receivedRows.length === 0 ? (
+                  <div
+                    data-pdf-block="received-empty"
+                    className="border border-slate-300 bg-slate-50 rounded-lg p-3 text-xs text-slate-700"
+                  >
+                    <strong>3. Received Customer Payments:</strong> No customer payments have been recorded for the selected period yet.
+                  </div>
+                ) : (
+                  receivedChunks.map((chunk, chunkIdx) => {
+                    const isFirst = chunkIdx === 0;
+                    const isLast = chunkIdx === receivedChunks.length - 1;
+                    return (
+                      <div key={`rec-${chunkIdx}`} data-pdf-block={`received-${chunkIdx}`} className="bg-white">
+                        {isFirst && (
+                          <div className="bg-emerald-800 text-white px-3 py-1.5 rounded-t flex items-center justify-between">
+                            <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+                              <span>3. RECEIVED PAYMENTS DETAIL (CUSTOMER COLLECTIONS LOG)</span>
+                            </div>
+                            <span className="font-mono text-[10.5px] font-bold">
+                              Total Received: ¥{analytics.totalReceivedJpy.toLocaleString()} (
+                              {analytics.collectionRatePct}%)
+                            </span>
+                          </div>
+                        )}
+                        <table className="w-full text-[10px] border-collapse border border-emerald-300">
+                          <thead>
+                            <tr className="bg-emerald-50 text-emerald-950 font-bold border-b border-emerald-300">
+                              <th className="p-1.5 border-r border-emerald-200 text-left w-[14%]">Invoice #</th>
+                              <th className="p-1.5 border-r border-emerald-200 text-left w-[20%]">Customer</th>
+                              <th className="p-1.5 border-r border-emerald-200 text-left w-[17%]">Booking / Route</th>
+                              <th className="p-1.5 border-r border-emerald-200 text-left w-[19%]">Payment Date &amp; Method / Ref</th>
+                              <th className="p-1.5 border-r border-emerald-200 text-right w-[10%]">Invoiced</th>
+                              <th className="p-1.5 border-r border-emerald-200 text-right w-[10%]">Received</th>
+                              <th className="p-1.5 text-right w-[10%]">Balance / Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {chunk.map(({ invoice, finance }, idx) => {
+                              const txList = invoice.paymentHistory || [];
+                              return (
+                                <tr
+                                  key={invoice.id}
+                                  className={`border-b border-emerald-100 ${
+                                    idx % 2 === 1 ? 'bg-emerald-50/25' : 'bg-white'
+                                  }`}
+                                >
+                                  <td className="p-1.5 border-r border-emerald-100 font-mono">
+                                    <div className="font-bold text-slate-900">{invoice.invoiceNo}</div>
+                                    <div className="text-[9px] text-slate-500">Inv: {invoice.date}</div>
+                                  </td>
+                                  <td className="p-1.5 border-r border-emerald-100 font-semibold text-slate-900">
+                                    {invoice.customerName}
+                                  </td>
+                                  <td className="p-1.5 border-r border-emerald-100 font-mono">
+                                    <div>{invoice.bookingNo || 'Manual'}</div>
+                                    <div className="text-[9px] text-slate-500">
+                                      {invoice.portFrom} → {invoice.portTo}
+                                    </div>
+                                  </td>
+                                  <td className="p-1.5 border-r border-emerald-100">
+                                    {txList.length > 0 ? (
+                                      <div className="space-y-0.5">
+                                        {txList.map((tx) => (
+                                          <div key={tx.id} className="text-[9px] leading-tight">
+                                            <strong className="font-mono text-slate-800">{tx.date}</strong>:{' '}
+                                            <span className="font-mono font-bold text-emerald-800">
+                                              ¥{tx.amountJpy.toLocaleString()}
+                                            </span>{' '}
+                                            <span className="text-slate-500">
+                                              {tx.method || ''}
+                                              {tx.reference ? ` (${tx.reference})` : ''}
+                                            </span>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    ) : (
+                                      <div className="text-[9.5px] text-slate-700 font-mono">
+                                        {invoice.lastPaymentDate || invoice.updatedAt?.slice(0, 10) || 'Recorded'}
+                                        <div className="text-[8.5px] font-sans text-slate-500">
+                                          Marked {finance.displayStatus}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="p-1.5 border-r border-emerald-100 text-right font-mono tabular-nums">
+                                    ¥{finance.totalJpy.toLocaleString()}
+                                  </td>
+                                  <td className="p-1.5 border-r border-emerald-100 text-right font-mono font-extrabold text-emerald-700 tabular-nums">
+                                    ¥{finance.receivedJpy.toLocaleString()}
+                                  </td>
+                                  <td className="p-1.5 text-right">
+                                    <div className="font-mono font-semibold text-slate-700 tabular-nums">
+                                      ¥{finance.outstandingJpy.toLocaleString()}
+                                    </div>
+                                    <span
+                                      className={`inline-block px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase ${
+                                        finance.displayStatus === 'Paid'
+                                          ? 'bg-emerald-100 text-emerald-800'
+                                          : 'bg-sky-100 text-sky-800'
+                                      }`}
+                                    >
+                                      {finance.displayStatus}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                            {isLast && (
+                              <tr className="bg-emerald-100/80 font-extrabold text-emerald-950 border-t-2 border-emerald-400">
+                                <td colSpan={4} className="p-1.5 text-right uppercase text-[9.5px]">
+                                  Total Received Payments ({analytics.receivedRows.length} invoices):
+                                </td>
+                                <td className="p-1.5 text-right font-mono tabular-nums">
+                                  ¥
+                                  {analytics.receivedRows
+                                    .reduce((s, r) => s + r.finance.totalJpy, 0)
+                                    .toLocaleString()}
+                                </td>
+                                <td className="p-1.5 text-right font-mono text-emerald-800 tabular-nums">
+                                  ¥{analytics.totalReceivedJpy.toLocaleString()}
+                                </td>
+                                <td className="p-1.5 text-right font-mono text-rose-700 tabular-nums">
+                                  ¥
+                                  {analytics.receivedRows
+                                    .reduce((s, r) => s + r.finance.outstandingJpy, 0)
+                                    .toLocaleString()}
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })
+                )}
+              </>
+            )}
+
+            {/* BLOCK 5: SHIPMENT-WISE SELLING PRICE, ACTUAL SHIPPING LINE COST & NET PROFIT/LOSS */}
+            {includeShipmentPL && (
+              <>
+                {shipmentChunks.length === 0 ? (
+                  <div
+                    data-pdf-block="pl-empty"
+                    className="border border-slate-300 bg-slate-50 rounded-lg p-3 text-xs text-slate-700"
+                  >
+                    <strong>4. Shipment-Wise Selling Price, Actual Shipping Line Cost &amp; Net Profit/Loss:</strong> No freight invoices match the selected date range or filter.
+                  </div>
+                ) : (
+                  shipmentChunks.map((chunk, chunkIdx) => {
+                  const isFirst = chunkIdx === 0;
+                  const isLast = chunkIdx === shipmentChunks.length - 1;
+                  return (
+                    <div key={`pl-${chunkIdx}`} data-pdf-block={`pl-${chunkIdx}`} className="bg-white">
+                      {isFirst && (
+                        <div className="bg-sky-900 text-white px-3 py-1.5 rounded-t flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider">
+                            <FileText className="w-3.5 h-3.5 text-sky-300" />
+                            <span>
+                              4. SHIPMENT-WISE SELLING PRICE, ACTUAL SHIPPING LINE COST &amp; NET PROFIT/LOSS
+                            </span>
+                          </div>
+                          <span className="font-mono text-[10.5px] font-bold">
+                            Net {analytics.netProfitLossJpy >= 0 ? 'Profit' : 'Loss'}:{' '}
+                            {analytics.netProfitLossJpy >= 0 ? '+' : '-'}¥
+                            {Math.abs(analytics.netProfitLossJpy).toLocaleString()} ({analytics.netMarginPct}%)
+                          </span>
+                        </div>
+                      )}
+                      <table className="w-full text-[9.5px] border-collapse border border-slate-300">
+                        <thead>
+                          <tr className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300">
+                            <th className="p-1.5 border-r border-slate-300 text-left w-[14%]">Invoice #</th>
+                            <th className="p-1.5 border-r border-slate-300 text-left w-[15%]">Booking / B/L</th>
+                            <th className="p-1.5 border-r border-slate-300 text-left w-[24%]">Customer &amp; Route</th>
+                            <th className="p-1.5 border-r border-slate-300 text-right w-[12%]">Selling (¥)</th>
+                            <th className="p-1.5 border-r border-slate-300 text-right w-[13%]">Actual Cost (¥)</th>
+                            <th className="p-1.5 border-r border-slate-300 text-right w-[13%]">Net P/L &amp; %</th>
+                            <th className="p-1.5 text-center w-[9%]">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {chunk.map(({ invoice, finance, pl }, idx) => (
+                            <tr
+                              key={invoice.id}
+                              className={`border-b border-slate-200 ${
+                                pl.isLoss
+                                  ? 'bg-rose-50/50'
+                                  : idx % 2 === 1
+                                  ? 'bg-slate-50/50'
+                                  : 'bg-white'
+                              }`}
+                            >
+                              <td className="p-1.5 border-r border-slate-200 font-mono">
+                                <div className="font-bold text-sky-900">{invoice.invoiceNo}</div>
+                                <div className="text-[8.5px] text-slate-500">{invoice.date}</div>
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200 font-mono">
+                                <div className="font-semibold text-slate-900">
+                                  {invoice.bookingNo || 'Manual'}
+                                </div>
+                                <div className="text-[8.5px] text-slate-500">
+                                  BL: {invoice.blNo || '—'} · {invoice.containerCount || 1}C
+                                </div>
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200">
+                                <div className="font-bold text-slate-900 truncate max-w-[175px]">
+                                  {invoice.customerName}
+                                </div>
+                                <div className="text-[8.5px] text-slate-500 truncate max-w-[175px]">
+                                  {invoice.portFrom} → {invoice.portTo} · {invoice.shippingCompany || 'Carrier'}
+                                </div>
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200 text-right font-mono font-bold text-slate-900 tabular-nums">
+                                ¥{pl.sellingJpy.toLocaleString()}
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums">
+                                {pl.hasCostEntered ? (
+                                  <>
+                                    <div className="font-bold text-amber-950">
+                                      ¥{pl.actualCostJpy.toLocaleString()}
+                                    </div>
+                                    <div className="text-[8px] font-sans text-slate-500">
+                                      {pl.costSource === 'SHIPPING_PAYMENT_LINKED' ? 'SL Linked' : 'Entered'}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <span className="inline-block px-1.5 py-0.2 rounded bg-amber-100 text-amber-900 text-[8.5px] font-sans font-bold">
+                                    COST PENDING
+                                  </span>
+                                )}
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums">
+                                <div
+                                  className={`font-extrabold ${
+                                    pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {pl.netProfitLossJpy >= 0 ? '+' : '-'}¥
+                                  {Math.abs(pl.netProfitLossJpy).toLocaleString()}
+                                </div>
+                                <div className="text-[8.5px] text-slate-500">
+                                  {pl.hasCostEntered ? `${pl.marginPct}%` : 'Est. (No Cost)'}
+                                </div>
+                              </td>
+                              <td className="p-1.5 text-center">
+                                <span
+                                  className={`inline-block px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase ${
+                                    finance.displayStatus === 'Paid'
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : finance.displayStatus === 'Overdue'
+                                      ? 'bg-rose-600 text-white'
+                                      : finance.displayStatus === 'Partially Paid'
+                                      ? 'bg-sky-100 text-sky-800'
+                                      : 'bg-amber-100 text-amber-900'
+                                  }`}
+                                >
+                                  {finance.displayStatus}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                          {isLast && (
+                            <tr className="bg-slate-900 text-white font-extrabold border-t-2 border-slate-900">
+                              <td colSpan={3} className="p-2 text-right uppercase text-[9.5px]">
+                                Grand Totals ({analytics.rows.length} Shipments):
+                              </td>
+                              <td className="p-2 text-right font-mono tabular-nums">
+                                ¥{analytics.totalSellingJpy.toLocaleString()}
+                              </td>
+                              <td className="p-2 text-right font-mono text-amber-300 tabular-nums">
+                                ¥{analytics.totalActualCostJpy.toLocaleString()}
+                              </td>
+                              <td
+                                className={`p-2 text-right font-mono tabular-nums ${
+                                  analytics.netProfitLossJpy >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                                }`}
+                              >
+                                {analytics.netProfitLossJpy >= 0 ? '+' : '-'}¥
+                                {Math.abs(analytics.netProfitLossJpy).toLocaleString()} ({analytics.netMarginPct}%)
+                              </td>
+                              <td className="p-2 text-center font-mono text-[8.5px] text-slate-300">
+                                {analytics.collectionRatePct}% Paid
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })
+                )}
+              </>
+            )}
+
+            {/* BLOCK 6: UPCOMING RECEIVABLES, SHIPPING LINE PAYABLES & TEAM AUDIT CHECKLIST */}
+            {includeUpcomingAndSL && (
+              <>
+                {/* Upcoming Safe Customer Receivables (Not Overdue Yet) */}
+                {upcomingChunks.map((chunk, chunkIdx) => {
+                  const isFirst = chunkIdx === 0;
+                  return (
+                    <div key={`upc-${chunkIdx}`} data-pdf-block={`upcoming-${chunkIdx}`} className="bg-white">
+                      {isFirst && (
+                        <div className="bg-amber-700 text-white px-3 py-1.5 rounded-t flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider">
+                            <Clock className="w-3.5 h-3.5 text-amber-200" />
+                            <span>5A. UPCOMING CUSTOMER RECEIVABLES (NOT YET OVERDUE)</span>
+                          </div>
+                          <span className="font-mono text-[10.5px] font-bold">
+                            Pending: ¥{analytics.upcomingSafeBalanceJpy.toLocaleString()}
+                          </span>
+                        </div>
+                      )}
+                      <table className="w-full text-[9.5px] border-collapse border border-amber-300">
+                        <thead>
+                          <tr className="bg-amber-50 text-amber-950 font-bold border-b border-amber-200">
+                            <th className="p-1.5 border-r border-amber-200 text-left w-[15%]">Invoice #</th>
+                            <th className="p-1.5 border-r border-amber-200 text-left w-[25%]">Customer</th>
+                            <th className="p-1.5 border-r border-amber-200 text-left w-[20%]">Booking / Route</th>
+                            <th className="p-1.5 border-r border-amber-200 text-left w-[16%]">Due Date</th>
+                            <th className="p-1.5 border-r border-amber-200 text-right w-[12%]">Invoiced</th>
+                            <th className="p-1.5 text-right w-[12%]">Balance Due</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {chunk.map(({ invoice, finance }) => (
+                            <tr key={invoice.id} className="border-b border-amber-100">
+                              <td className="p-1.5 border-r border-amber-100 font-mono font-bold">
+                                {invoice.invoiceNo}
+                              </td>
+                              <td className="p-1.5 border-r border-amber-100 font-semibold">
+                                {invoice.customerName}
+                              </td>
+                              <td className="p-1.5 border-r border-amber-100 font-mono">
+                                {invoice.bookingNo || 'Manual'} · {invoice.portFrom}→{invoice.portTo}
+                              </td>
+                              <td className="p-1.5 border-r border-amber-100 font-mono">
+                                {invoice.paymentDueDate || 'Not Set'} ({finance.deadlineInfo.badgeLabel})
+                              </td>
+                              <td className="p-1.5 border-r border-amber-100 text-right font-mono tabular-nums">
+                                ¥{finance.totalJpy.toLocaleString()}
+                              </td>
+                              <td className="p-1.5 text-right font-mono font-bold text-amber-900 tabular-nums">
+                                ¥{finance.outstandingJpy.toLocaleString()}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })}
+
+                {/* Shipping Line Payables Pending (Critical for B/L Release) */}
+                {slChunks.map((chunk, chunkIdx) => {
+                  const isFirst = chunkIdx === 0;
+                  return (
+                    <div key={`sl-${chunkIdx}`} data-pdf-block={`sl-${chunkIdx}`} className="bg-white">
+                      {isFirst && (
+                        <div className="bg-slate-800 text-white px-3 py-1.5 rounded-t flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider">
+                            <Anchor className="w-3.5 h-3.5 text-amber-300" />
+                            <span>5B. SHIPPING LINE PAYABLES DUE (CARRIER BILLS / B/L RELEASE CUTOFF)</span>
+                          </div>
+                          <span className="font-mono text-[10.5px] font-bold text-amber-300">
+                            Pending Carrier Due: ¥{analytics.slPendingJpy.toLocaleString()} ({analytics.slUrgentCount} urgent)
+                          </span>
+                        </div>
+                      )}
+                      <table className="w-full text-[9.5px] border-collapse border border-slate-300">
+                        <thead>
+                          <tr className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300">
+                            <th className="p-1.5 border-r border-slate-300 text-left w-[20%]">Shipping Line</th>
+                            <th className="p-1.5 border-r border-slate-300 text-left w-[18%]">Booking / B/L</th>
+                            <th className="p-1.5 border-r border-slate-300 text-left w-[18%]">Deadline &amp; Urgency</th>
+                            <th className="p-1.5 border-r border-slate-300 text-right w-[14%]">Payable</th>
+                            <th className="p-1.5 border-r border-slate-300 text-right w-[14%]">Paid</th>
+                            <th className="p-1.5 text-right w-[16%]">Carrier Balance</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {chunk.map(({ payment, finance }) => (
+                            <tr
+                              key={payment.id}
+                              className={`border-b border-slate-200 ${
+                                finance.deadlineInfo.isUrgentRed ? 'bg-rose-50/60' : ''
+                              }`}
+                            >
+                              <td className="p-1.5 border-r border-slate-200 font-bold text-slate-900">
+                                {payment.shippingLineName}
+                                <div className="text-[8.5px] font-normal text-slate-500">
+                                  {payment.paymentRefNo}
+                                </div>
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200 font-mono">
+                                BK: {payment.bookingNo || '—'}
+                                <div className="text-[8.5px] text-slate-500">
+                                  BL: {payment.blNo || '—'}
+                                </div>
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200">
+                                <div className="font-mono font-bold">
+                                  {payment.paymentDeadline || '—'}
+                                </div>
+                                <span
+                                  className={`inline-block px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase ${
+                                    finance.deadlineInfo.isUrgentRed
+                                      ? 'bg-rose-600 text-white'
+                                      : 'bg-slate-200 text-slate-700'
+                                  }`}
+                                >
+                                  {finance.deadlineInfo.badgeLabel}
+                                </span>
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums">
+                                ¥{finance.payableJpy.toLocaleString()}
+                              </td>
+                              <td className="p-1.5 border-r border-slate-200 text-right font-mono text-emerald-700 tabular-nums">
+                                ¥{finance.paidJpy.toLocaleString()}
+                              </td>
+                              <td className="p-1.5 text-right font-mono font-extrabold text-rose-700 tabular-nums">
+                                ¥{finance.outstandingJpy.toLocaleString()}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })}
+
+                {/* Team Action & Audit Checklist (Important Reminders) */}
+                <div
+                  data-pdf-block="checklist"
+                  className="border-2 border-slate-300 bg-slate-50 rounded-lg p-3 space-y-2"
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1">
+                    <ShieldAlert className="w-4 h-4 text-amber-600" />
+                    <span>6. Team Action Checklist &amp; Audit Exceptions (Important Reminders)</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 text-[10px]">
+                    <div className="bg-white border border-slate-200 rounded p-2">
+                      <div className="font-bold text-amber-900">
+                        • Missing Actual Shipping Line Costs ({analytics.missingCostRows.length})
+                      </div>
+                      {analytics.missingCostRows.length === 0 ? (
+                        <div className="text-emerald-700 mt-0.5">
+                          All shipments in this report have actual carrier costs entered.
+                        </div>
+                      ) : (
+                        <div className="text-slate-600 mt-0.5 font-mono">
+                          Update SL cost for:{' '}
+                          {analytics.missingCostRows
+                            .slice(0, 8)
+                            .map((r) => `${r.invoice.invoiceNo}${r.invoice.bookingNo ? ` (${r.invoice.bookingNo})` : ''}`)
+                            .join(', ')}
+                          {analytics.missingCostRows.length > 8
+                            ? ` +${analytics.missingCostRows.length - 8} more`
+                            : ''}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded p-2">
+                      <div className="font-bold text-rose-800">
+                        • Loss-Making Shipments Review ({analytics.lossMakingRows.length})
+                      </div>
+                      {analytics.lossMakingRows.length === 0 ? (
+                        <div className="text-emerald-700 mt-0.5">
+                          No loss-making shipments detected in this report.
+                        </div>
+                      ) : (
+                        <div className="text-rose-700 mt-0.5 font-mono">
+                          {analytics.lossMakingRows
+                            .slice(0, 6)
+                            .map(
+                              (r) =>
+                                `${r.invoice.invoiceNo} (-¥${Math.abs(r.pl.netProfitLossJpy).toLocaleString()})`
+                            )
+                            .join(', ')}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded p-2">
+                      <div className="font-bold text-slate-800">
+                        • Unpaid Invoices Without Due Date ({analytics.missingDueDateRows.length})
+                      </div>
+                      {analytics.missingDueDateRows.length === 0 ? (
+                        <div className="text-emerald-700 mt-0.5">
+                          All unpaid invoices have valid 5-day payment due dates assigned.
+                        </div>
+                      ) : (
+                        <div className="text-amber-800 mt-0.5 font-mono">
+                          Set due date:{' '}
+                          {analytics.missingDueDateRows
+                            .slice(0, 6)
+                            .map((r) => r.invoice.invoiceNo)
+                            .join(', ')}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded p-2">
+                      <div className="font-bold text-slate-800">
+                        • Provisional Quotations Excluded ({analytics.excludedQuotesCount})
+                      </div>
+                      <div className="text-slate-600 mt-0.5">
+                        {analytics.excludedQuotesCount} unconfirmed/reference quotation(s) are strictly excluded from selling, cost, and net profit/loss figures.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

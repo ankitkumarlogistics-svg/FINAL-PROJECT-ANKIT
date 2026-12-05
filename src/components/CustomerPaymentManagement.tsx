@@ -12,18 +12,21 @@ import {
   Calendar,
   X,
   Receipt,
+  Download,
 } from 'lucide-react';
 
 interface CustomerPaymentManagementProps {
   invoices: FreightInvoice[];
   onSaveInvoice: (invoice: FreightInvoice) => void;
   onViewInvoiceDocument: (invoice: FreightInvoice) => void;
+  onOpenTeamReport?: () => void;
 }
 
 export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps> = ({
   invoices,
   onSaveInvoice,
   onViewInvoiceDocument,
+  onOpenTeamReport,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [viewFilter, setViewFilter] = useState<'ALL' | 'PENDING_ONLY' | 'URGENT_RED' | 'PAID'>('ALL');
@@ -217,6 +220,17 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
             Track invoiced amounts, record customer receipts, auto-calculate outstanding balances, and monitor RED deadline alerts.
           </p>
         </div>
+
+        {onOpenTeamReport && (
+          <button
+            type="button"
+            onClick={onOpenTeamReport}
+            className="px-3.5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-xs flex items-center gap-1.5 shrink-0"
+          >
+            <Download className="w-3.5 h-3.5 text-amber-300" />
+            <span>Team Overdue &amp; Received PDF</span>
+          </button>
+        )}
       </div>
 
       {/* RED Urgent Deadlines Alert Banner */}

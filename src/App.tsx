@@ -137,6 +137,7 @@ import { CustomerManagement } from './components/CustomerManagement';
 import { KycManagement } from './components/KycManagement';
 import { MasterDataManager } from './components/MasterDataManager';
 import { KycPrintModal } from './components/KycPrintModal';
+import { TeamFinanceReportModal } from './components/TeamFinanceReportModal';
 import {
   FileText,
   Receipt,
@@ -223,6 +224,19 @@ export default function App() {
   // KYC Print Modal State
   const [isKycModalOpen, setIsKycModalOpen] = useState(false);
   const [kycBooking, setKycBooking] = useState<BookingConfirmation | null>(null);
+
+  // Team P&L, Overdue & Received Payment Briefing PDF Modal State
+  const [isTeamReportOpen, setIsTeamReportOpen] = useState(false);
+  const [teamReportFilteredInvoices, setTeamReportFilteredInvoices] = useState<
+    FreightInvoice[] | undefined
+  >(undefined);
+  const [teamReportFilterActive, setTeamReportFilterActive] = useState(false);
+
+  const handleOpenTeamReport = (scoped?: FreightInvoice[], isFiltered = false) => {
+    setTeamReportFilteredInvoices(scoped);
+    setTeamReportFilterActive(isFiltered);
+    setIsTeamReportOpen(true);
+  };
 
   // Send to Customer Modal state
   const [isSendModalOpen, setIsSendModalOpen] = useState(false);
@@ -1483,6 +1497,7 @@ export default function App() {
               onSelectInvoicesTab={() => setActiveTab('invoices')}
               onSelectCustomerPaymentsTab={() => setActiveTab('customerPayments')}
               onSelectShippingPaymentsTab={() => setActiveTab('shippingPayments')}
+              onOpenTeamReport={() => handleOpenTeamReport()}
             />
 
             {/* Split Grid: Recent Bookings & Invoices with Direct PDF Download */}
@@ -1789,6 +1804,9 @@ export default function App() {
               onToggleStatus={handleToggleInvoiceStatus}
               onDownloadPdf={handleDirectDownloadInvoice}
               onSendCustomer={handleSendInvoice}
+              onOpenTeamReport={(scoped, isFiltered) =>
+                handleOpenTeamReport(scoped, isFiltered)
+              }
               onCreateNew={() => {
                 setEditingInvoice(null);
                 setInvoiceModalFocusSection('billing');
@@ -1806,6 +1824,7 @@ export default function App() {
             invoices={invoices}
             onSaveInvoice={handleSaveInvoice}
             onViewInvoiceDocument={handleViewInvoice}
+            onOpenTeamReport={() => handleOpenTeamReport()}
           />
         )}
 
@@ -2007,6 +2026,20 @@ export default function App() {
             handleDirectDownloadQuotation(sendQuotation);
           }
         }}
+      />
+
+      {/* 7. Team P&L, Overdue & Received Payments Briefing PDF Modal */}
+      <TeamFinanceReportModal
+        isOpen={isTeamReportOpen}
+        onClose={() => setIsTeamReportOpen(false)}
+        invoices={invoices}
+        filteredInvoices={teamReportFilteredInvoices}
+        isFilteredViewActive={teamReportFilterActive}
+        bookings={bookings}
+        quotations={quotations}
+        shippingPayments={shippingLinePayments}
+        company={company}
+        preparedByName={session.currentUser?.name || session.currentUser?.userId}
       />
 
       {/* Hidden offscreen containers for direct table-row PDF downloads */}
