@@ -138,6 +138,7 @@ import { KycManagement } from './components/KycManagement';
 import { MasterDataManager } from './components/MasterDataManager';
 import { KycPrintModal } from './components/KycPrintModal';
 import { TeamFinanceReportModal } from './components/TeamFinanceReportModal';
+import { OwnerSimpleDashboard } from './components/OwnerSimpleDashboard';
 import {
   FileText,
   Receipt,
@@ -236,6 +237,25 @@ export default function App() {
     setTeamReportFilteredInvoices(scoped);
     setTeamReportFilterActive(isFiltered);
     setIsTeamReportOpen(true);
+  };
+
+  // Owner-Friendly Simple Mode vs Full Operations Mode (persisted across reloads)
+  const [dashboardViewMode, setDashboardViewMode] = useState<'easy' | 'full'>(() => {
+    try {
+      const saved = localStorage.getItem('ytl_dash_view_mode_v1');
+      return saved === 'full' ? 'full' : 'easy';
+    } catch {
+      return 'easy';
+    }
+  });
+
+  const handleSetDashboardViewMode = (mode: 'easy' | 'full') => {
+    setDashboardViewMode(mode);
+    try {
+      localStorage.setItem('ytl_dash_view_mode_v1', mode);
+    } catch {
+      // ignore
+    }
   };
 
   // Send to Customer Modal state
@@ -1369,6 +1389,62 @@ export default function App() {
         {/* VIEW: OVERVIEW DASHBOARD */}
         {activeTab === 'dashboard' && (
           <div className="space-y-4 sm:space-y-6">
+            {/* Simple View vs Full Office View Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5">
+              <span className="text-xs font-semibold text-slate-600">
+                Choose Display Mode:
+              </span>
+              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => handleSetDashboardViewMode('easy')}
+                  className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    dashboardViewMode === 'easy'
+                      ? 'bg-sky-700 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  Easy Owner View (Simple)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetDashboardViewMode('full')}
+                  className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    dashboardViewMode === 'full'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'text-slate-700 hover:text-slate-900'
+                  }`}
+                >
+                  Full Operations View
+                </button>
+              </div>
+            </div>
+
+            {dashboardViewMode === 'easy' ? (
+              <OwnerSimpleDashboard
+                bookings={bookings}
+                invoices={invoices}
+                quotations={quotations}
+                shippingPayments={shippingLinePayments}
+                onSaveInvoice={handleSaveInvoice}
+                onEditCosting={handleEditInvoiceCosting}
+                onViewInvoice={handleViewInvoice}
+                onOpenTeamReport={() => handleOpenTeamReport()}
+                onCreateBooking={() => {
+                  setEditingBooking(null);
+                  setIsBookingModalOpen(true);
+                }}
+                onCreateInvoice={() => {
+                  setEditingInvoice(null);
+                  setInvoiceModalFocusSection('billing');
+                  setPrefillBookingForInvoice(null);
+                  setPrefillQuotationForInvoice(null);
+                  setIsInvoiceModalOpen(true);
+                }}
+                onNavigateTab={(tab) => setActiveTab(tab)}
+              />
+            ) : (
+              <>
             {/* Hero Banner (Neutral Operations Title — Company Name kept strictly on official Documents) */}
             <div className="bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 text-white rounded-2xl p-4 sm:p-7 shadow-sm border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 sm:gap-6">
               <div className="space-y-1 sm:space-y-1.5 max-w-2xl w-full">
@@ -1675,6 +1751,8 @@ export default function App() {
                 </div>
               </div>
             </div>
+              </>
+            )}
           </div>
         )}
 
