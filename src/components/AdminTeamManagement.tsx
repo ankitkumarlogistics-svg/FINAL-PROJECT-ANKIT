@@ -1,6 +1,11 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { AppUser, UserRole, Language } from '../types';
+import { AppUser, UserRole, UserPermissions, Language } from '../types';
 import { translations } from '../utils/translations';
+import {
+  ADMIN_PERMISSIONS,
+  DEFAULT_STAFF_PERMISSIONS,
+  getEffectivePermissions,
+} from '../utils/permissions';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import {
   Users,
@@ -32,18 +37,33 @@ interface AdminTeamManagementProps {
   users: AppUser[];
   currentUser: AppUser | null;
   language?: Language;
+  canExportExcel?: boolean;
   onAddUser: (user: AppUser) => void;
   onUpdateUser: (user: AppUser) => void;
   onDeleteUser: (userId: string) => void;
+  onOpenChangePassword?: () => void;
 }
+
+const VIEW_PERMISSION_ITEMS: Array<{ key: keyof UserPermissions; label: string }> = [
+  { key: 'viewDashboard', label: 'Overview / Dashboard' },
+  { key: 'viewBookings', label: 'Booking Confirmation' },
+  { key: 'viewQuotations', label: 'Freight Quotations' },
+  { key: 'viewInvoices', label: 'Freight Invoices' },
+  { key: 'viewCustomerPayments', label: 'Customer Payments' },
+  { key: 'viewCustomers', label: 'Customers Directory' },
+  { key: 'viewKyc', label: 'KYC Documents' },
+  { key: 'viewMasters', label: 'Master Data' },
+];
 
 export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
   users,
   currentUser,
   language = 'en',
+  canExportExcel = true,
   onAddUser,
   onUpdateUser,
   onDeleteUser,
+  onOpenChangePassword,
 }) => {
   const t = translations[language];
   const [searchTerm, setSearchTerm] = useState('');
@@ -56,8 +76,11 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [newRole, setNewRole] = useState<UserRole>('STAFF');
   const [newDepartment, setNewDepartment] = useState('Documentation & Logistics');
+  const [newPermissions, setNewPermissions] = useState<UserPermissions>({
+    ...DEFAULT_STAFF_PERMISSIONS,
+  });
 
-  // Edit Account (User ID, Profile, Role & Password) modal
+  // Edit Account (User ID, Profile, Role, Permissions & Password) modal
   const [editAccountUser, setEditAccountUser] = useState<AppUser | null>(null);
   const [editUserId, setEditUserId] = useState('');
   const [editName, setEditName] = useState('');
@@ -65,6 +88,9 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
   const [editRole, setEditRole] = useState<UserRole>('STAFF');
   const [editPassword, setEditPassword] = useState('');
   const [showEditPassword, setShowEditPassword] = useState(false);
+  const [editPermissions, setEditPermissions] = useState<UserPermissions>({
+    ...DEFAULT_STAFF_PERMISSIONS,
+  });
   const [editFormError, setEditFormError] = useState<string | null>(null);
 
   // PDF Export
@@ -139,9 +165,44 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
     setShowNewPassword(false);
     setNewRole('STAFF');
     setNewDepartment('Documentation & Logistics');
+    setNewPermissions({ ...DEFAULT_STAFF_PERMISSIONS });
     setIsAddDirty(false);
     setShowDiscardConfirm(false);
     setIsAddModalOpen(true);
+  };
+
+  const applyPermissionPreset = (
+    setter: React.Dispatch<React.SetStateAction<UserPermissions>>,
+    preset: 'DOCS_ONLY' | 'OPERATIONS' | 'ACCOUNTS' | 'MANAGER_EXCEL'
+  ) => {
+    if (preset === 'DOCS_ONLY') {
+      setter({
+        viewDashboard: true,
+        viewBookings: true,
+        viewQuotations: true,
+        viewInvoices: false,
+        viewCustomerPayments: false,
+        viewCustomers: true,
+        viewKyc: true,
+        viewMasters: false,
+        viewProfitLoss: false,
+        editInvoiceCosting: false,
+        canExportExcel: false,
+      });
+    } else if (preset === 'OPERATIONS') {
+      setter({ ...DEFAULT_STAFF_PERMISSIONS });
+    } else if (preset === 'ACCOUNTS') {
+      setter({
+        ...DEFAULT_STAFF_PERMISSIONS,
+        viewProfitLoss: true,
+        editInvoiceCosting: true,
+        canExportExcel: false,
+      });
+    } else if (preset === 'MANAGER_EXCEL') {
+      setter({
+        ...ADMIN_PERMISSIONS,
+      });
+    }
   };
 
   const handleCreateUser = (e: React.FormEvent) => {
@@ -168,6 +229,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
       role: newRole,
       department: newDepartment.trim(),
       status: 'ACTIVE',
+      permissions: newRole === 'ADMIN' ? { ...ADMIN_PERMISSIONS } : { ...newPermissions },
       createdAt: new Date().toISOString(),
     };
 
@@ -197,6 +259,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
     setEditRole(user.role);
     setEditPassword('');
     setShowEditPassword(false);
+    setEditPermissions(getEffectivePermissions(user));
     setEditFormError(null);
   };
 
@@ -231,12 +294,13 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
       department: editDepartment.trim(),
       role: nextRole,
       password: cleanPassword ? cleanPassword : editAccountUser.password,
+      permissions: nextRole === 'ADMIN' ? { ...ADMIN_PERMISSIONS } : { ...editPermissions },
     });
 
     showNotification(
       cleanPassword
-        ? `ID & password updated for "${cleanId}" and saved to Cloud Firestore!`
-        : `Account details updated for "${cleanId}" in Cloud Firestore!`
+        ? `ID, password & permissions updated for "${cleanId}" and saved to Cloud!`
+        : `Account & permissions updated for "${cleanId}" in Cloud!`
     );
     setEditAccountUser(null);
     setEditPassword('');
@@ -268,18 +332,25 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
     });
   }, [users, searchTerm, roleFilter]);
 
-  // Export Team List to Excel (offline copy for admin)
+  // Export Team List to Excel (Admin permission required)
   const handleExportTeamExcel = () => {
-    const data = filteredUsers.map((u, idx) => ({
-      'No.': idx + 1,
-      'User ID': u.userId,
-      'Full Name': u.name,
-      'Department / Branch': u.department || 'Operations',
-      Role: u.role === 'ADMIN' ? 'Super Administrator' : 'Staff Operator',
-      Status: u.status,
-      'Security Tier': 'Cloud Firestore Encrypted',
-      'Date Created': u.createdAt.slice(0, 10),
-    }));
+    if (!canExportExcel && currentUser?.role !== 'ADMIN') return;
+    const data = filteredUsers.map((u, idx) => {
+      const p = getEffectivePermissions(u);
+      return {
+        'No.': idx + 1,
+        'User ID': u.userId,
+        'Full Name': u.name,
+        'Department / Branch': u.department || 'Operations',
+        Role: u.role === 'ADMIN' ? 'Super Administrator' : 'Staff Operator',
+        'View P&L': p.viewProfitLoss ? 'YES' : 'NO',
+        'Edit Costing': p.editInvoiceCosting ? 'YES' : 'NO',
+        'Excel Export': p.canExportExcel ? 'ALLOWED' : 'LOCKED',
+        Status: u.status,
+        'Security Tier': 'Cloud Firestore Encrypted',
+        'Date Created': u.createdAt.slice(0, 10),
+      };
+    });
 
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -322,15 +393,29 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={handleExportTeamExcel}
-            className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors"
-            title="Download confidential team roster"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Export Roster</span>
-          </button>
+          {onOpenChangePassword && (
+            <button
+              type="button"
+              onClick={onOpenChangePassword}
+              className="px-3 py-2 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg flex items-center gap-1.5 transition-colors"
+              title="Change your own login password"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-amber-700" />
+              <span>Change My Password</span>
+            </button>
+          )}
+
+          {(canExportExcel || currentUser?.role === 'ADMIN') && (
+            <button
+              type="button"
+              onClick={handleExportTeamExcel}
+              className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors"
+              title="Download confidential team roster"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Export Roster</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -492,6 +577,31 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                   <div className="font-bold text-slate-900">{u.name}</div>
                   <div className="text-[11px] text-slate-500">{u.department || 'General Operations'}</div>
                 </div>
+                {(() => {
+                  const p = getEffectivePermissions(u);
+                  const visibleTabs = VIEW_PERMISSION_ITEMS.filter((item) => p[item.key]).length;
+                  return (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                        {u.role === 'ADMIN' ? 'All Views' : `${visibleTabs}/${VIEW_PERMISSION_ITEMS.length} Modules`}
+                      </span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                          p.viewProfitLoss ? 'bg-indigo-50 text-indigo-800' : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {p.viewProfitLoss ? 'P&L Visible' : 'No P&L'}
+                      </span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                          p.canExportExcel ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {p.canExportExcel ? 'Excel Allowed' : 'Excel Locked'}
+                      </span>
+                    </div>
+                  );
+                })()}
                 <div className="flex items-center justify-between pt-1 text-xs">
                   <span className="text-[11px] text-slate-500">Role: <strong className="text-slate-700">{u.role}</strong></span>
                   <div className="flex items-center gap-1.5">
@@ -501,7 +611,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                       className="px-2.5 py-1 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded flex items-center gap-1"
                     >
                       <KeyRound className="w-3.5 h-3.5 text-sky-700" />
-                      Edit ID &amp; Key
+                      Rights &amp; Key
                     </button>
                     {!isSelf && (
                       <button
@@ -528,7 +638,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                 <th className="py-3 px-4 font-bold">User ID (Login)</th>
                 <th className="py-3 px-4 font-bold">Name & Department</th>
                 <th className="py-3 px-4 font-bold">Access Role</th>
-                <th className="py-3 px-4 font-bold">Cloud Security Status</th>
+                <th className="py-3 px-4 font-bold">View Rights &amp; Excel Lock</th>
                 <th className="py-3 px-4 font-bold">Account State</th>
                 <th className="py-3 px-4 font-bold">Created</th>
                 <th className="py-3 px-4 font-bold text-right">Actions</th>
@@ -537,6 +647,8 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
             <tbody className="divide-y divide-slate-200">
               {filteredUsers.map((u) => {
                 const isSelf = u.id === currentUser?.id;
+                const p = getEffectivePermissions(u);
+                const visibleTabs = VIEW_PERMISSION_ITEMS.filter((item) => p[item.key]).length;
                 return (
                   <tr
                     key={u.id}
@@ -579,12 +691,40 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                       )}
                     </td>
 
-                    {/* Cloud Security Status - No Plaintext Password Shown */}
+                    {/* View Rights & Excel Lock */}
                     <td className="py-3.5 px-4">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        Encrypted in Cloud
-                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        <span className="text-[10px] font-semibold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200">
+                          {u.role === 'ADMIN' ? 'All Views' : `${visibleTabs}/${VIEW_PERMISSION_ITEMS.length} Views`}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                            p.viewProfitLoss
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              : 'bg-slate-50 text-slate-400 border-slate-200'
+                          }`}
+                        >
+                          {p.viewProfitLoss ? 'P&L View' : 'P&L Hidden'}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+                            p.editInvoiceCosting
+                              ? 'bg-sky-50 text-sky-800 border-sky-200'
+                              : 'bg-slate-50 text-slate-400 border-slate-200'
+                          }`}
+                        >
+                          {p.editInvoiceCosting ? 'Cost Edit' : 'No Cost Edit'}
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                            p.canExportExcel
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {p.canExportExcel ? 'Excel Allowed' : 'Excel Locked'}
+                        </span>
+                      </div>
                     </td>
 
                     {/* Status */}
@@ -615,15 +755,15 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                     {/* Actions */}
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* Edit ID & Password */}
+                        {/* Edit Rights, ID & Password */}
                         <button
                           type="button"
                           onClick={() => openEditAccountModal(u)}
                           className="px-2.5 py-1 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded flex items-center gap-1 transition-colors"
-                          title="Edit User ID, Name, Role, or Password"
+                          title="Edit User ID, View Rights, Excel Permission, or Password"
                         >
                           <Pencil className="w-3.5 h-3.5 text-sky-700" />
-                          Edit ID &amp; Key
+                          Rights &amp; Key
                         </button>
 
                         {/* Remove / Delete User */}
@@ -656,14 +796,14 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-md my-auto overflow-hidden"
+            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl my-auto overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
               <div className="flex items-center gap-2">
                 <UserPlus className="w-5 h-5 text-sky-700" />
                 <h3 className="text-base font-bold text-slate-900">
-                  Create Team User Account
+                  Create Team User Account &amp; View Rights
                 </h3>
               </div>
               <button
@@ -679,73 +819,83 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
             <form
               onSubmit={handleCreateUser}
               onChange={() => setIsAddDirty(true)}
-              className="p-6 space-y-4"
+              className="p-5 space-y-4 max-h-[82vh] overflow-y-auto"
             >
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  User ID (Login Username) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newUserId}
-                  onChange={(e) => setNewUserId(e.target.value.toLowerCase().replace(/\s+/g, ''))}
-                  placeholder="e.g. fareed, staff_nagoya, tariq"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-mono"
-                  autoFocus
-                />
-                <span className="text-[10px] text-slate-400 mt-0.5 block">
-                  This is the username your team member will enter to log in
-                </span>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Full Name / Employee Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="e.g. Tariq Khan"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
-                />
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Password / Secret Key *
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    User ID (Login Username) *
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setNewPassword(handleGeneratePassword())}
-                    className="text-[11px] text-sky-700 hover:underline flex items-center gap-1 font-semibold"
-                  >
-                    <Sparkles className="w-3 h-3" /> Auto Generate
-                  </button>
-                </div>
-                <div className="relative">
                   <input
-                    type={showNewPassword ? 'text' : 'password'}
+                    type="text"
                     required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full pl-3 pr-10 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-mono font-bold text-slate-900"
+                    value={newUserId}
+                    onChange={(e) => setNewUserId(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                    placeholder="e.g. fareed, staff_nagoya"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-mono"
+                    autoFocus
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
-                    title={showNewPassword ? 'Mask password' : 'Show password'}
-                  >
-                    {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
                 </div>
-                <span className="text-[10px] text-slate-400 mt-1 block">
-                  Password will be encrypted and saved in your Firestore database.
-                </span>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Full Name / Employee Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="e.g. Tariq Khan"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Password / Secret Key *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setNewPassword(handleGeneratePassword())}
+                      className="text-[11px] text-sky-700 hover:underline flex items-center gap-1 font-semibold"
+                    >
+                      <Sparkles className="w-3 h-3" /> Auto
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={showNewPassword ? 'text' : 'password'}
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full pl-3 pr-10 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-mono font-bold text-slate-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
+                      title={showNewPassword ? 'Mask password' : 'Show password'}
+                    >
+                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Department / Office
+                  </label>
+                  <input
+                    type="text"
+                    value={newDepartment}
+                    onChange={(e) => setNewDepartment(e.target.value)}
+                    placeholder="e.g. Tokyo B/L Office"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
+                  />
+                </div>
               </div>
 
               <div>
@@ -757,23 +907,111 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                   onChange={(e) => setNewRole(e.target.value as UserRole)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-semibold"
                 >
-                  <option value="STAFF">Staff Operator (Create/View Shipments & Invoices)</option>
-                  <option value="ADMIN">Super Admin (Full Control & User Management)</option>
+                  <option value="STAFF">Staff Operator (Custom View Rights Below)</option>
+                  <option value="ADMIN">Super Admin (Full Control, P&amp;L, Users &amp; Excel)</option>
                 </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Department / Office Note
-                </label>
-                <input
-                  type="text"
-                  value={newDepartment}
-                  onChange={(e) => setNewDepartment(e.target.value)}
-                  placeholder="e.g. Tokyo B/L Office"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
-                />
-              </div>
+              {/* Team View Rights & Permissions */}
+              {newRole === 'ADMIN' ? (
+                <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-900 font-semibold">
+                  Super Admin automatically gets full access to all pages, Profit &amp; Loss, Costing, Team Management, and Excel downloads.
+                </div>
+              ) : (
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                      Team View Rights &amp; Permissions
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        onClick={() => applyPermissionPreset(setNewPermissions, 'DOCS_ONLY')}
+                        className="px-2 py-0.5 text-[10px] font-bold bg-white border border-slate-300 hover:bg-slate-100 rounded text-slate-700"
+                      >
+                        Docs Only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPermissionPreset(setNewPermissions, 'OPERATIONS')}
+                        className="px-2 py-0.5 text-[10px] font-bold bg-white border border-slate-300 hover:bg-slate-100 rounded text-slate-700"
+                      >
+                        Operations
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPermissionPreset(setNewPermissions, 'ACCOUNTS')}
+                        className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded text-indigo-800"
+                      >
+                        Accounts + P&amp;L
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {VIEW_PERMISSION_ITEMS.map((item) => (
+                      <label
+                        key={item.key}
+                        className="flex items-center gap-2 text-xs text-slate-700 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-sky-50/40"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={newPermissions[item.key]}
+                          onChange={(e) =>
+                            setNewPermissions((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                          }
+                          className="rounded border-slate-300 text-sky-700 focus:ring-sky-500"
+                        />
+                        <span className="font-medium truncate">{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                    <label className="flex items-center gap-2 text-xs text-indigo-950 bg-indigo-50/70 px-2.5 py-2 rounded-lg border border-indigo-200 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={newPermissions.viewProfitLoss}
+                        onChange={(e) =>
+                          setNewPermissions((prev) => ({ ...prev, viewProfitLoss: e.target.checked }))
+                        }
+                        className="rounded border-indigo-300 text-indigo-700"
+                      />
+                      <span>View Profit &amp; Loss, Owner Summary &amp; Team Briefing PDF</span>
+                    </label>
+
+                    <label className="flex items-center gap-2 text-xs text-sky-950 bg-sky-50/70 px-2.5 py-2 rounded-lg border border-sky-200 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={newPermissions.editInvoiceCosting}
+                        onChange={(e) =>
+                          setNewPermissions((prev) => ({
+                            ...prev,
+                            editInvoiceCosting: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-sky-300 text-sky-700"
+                      />
+                      <span>Add / Edit Freight Invoice Actual Costs &amp; Penalties</span>
+                    </label>
+
+                    <label className="flex items-center gap-2 text-xs text-amber-950 bg-amber-50 px-2.5 py-2 rounded-lg border border-amber-300 cursor-pointer font-bold">
+                      <input
+                        type="checkbox"
+                        checked={newPermissions.canExportExcel}
+                        onChange={(e) =>
+                          setNewPermissions((prev) => ({
+                            ...prev,
+                            canExportExcel: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-amber-400 text-amber-700"
+                      />
+                      <span>Allow Excel (.xlsx) Downloads — Admin Permission Only</span>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               <div className="pt-3 border-t border-slate-200 flex justify-end gap-2.5">
                 <button
@@ -787,7 +1025,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                   type="submit"
                   className="px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-sm"
                 >
-                  Save & Encrypt User
+                  Save &amp; Create User
                 </button>
               </div>
             </form>
@@ -804,14 +1042,14 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-md my-auto overflow-hidden"
+            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl my-auto overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
               <div className="flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-sky-700" />
                 <h3 className="text-sm font-bold text-slate-900">
-                  Edit ID &amp; Password ({editAccountUser.userId})
+                  Edit User Rights, ID &amp; Password ({editAccountUser.userId})
                 </h3>
               </div>
               <button
@@ -824,7 +1062,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleConfirmEditAccount} className="p-5 space-y-3.5">
+            <form onSubmit={handleConfirmEditAccount} className="p-5 space-y-3.5 max-h-[82vh] overflow-y-auto">
               {editFormError && (
                 <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs font-semibold flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -848,9 +1086,6 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-mono font-bold text-slate-900"
                   autoFocus
                 />
-                <span className="text-[10px] text-slate-500 mt-0.5 block">
-                  Username used on the Login screen (spaces removed automatically).
-                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -889,15 +1124,117 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                   onChange={(e) => setEditRole(e.target.value as UserRole)}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-semibold disabled:bg-slate-100 disabled:text-slate-500"
                 >
-                  <option value="STAFF">Staff Operator (Create/View Shipments &amp; Invoices)</option>
+                  <option value="STAFF">Staff Operator (Custom View Rights Below)</option>
                   <option value="ADMIN">Super Admin (Full Control &amp; Team Management)</option>
                 </select>
-                {editAccountUser.id === currentUser?.id && (
-                  <span className="text-[10px] text-sky-700 mt-0.5 block">
-                    Your active Super Admin role stays locked so you don&apos;t lock yourself out.
-                  </span>
-                )}
               </div>
+
+              {/* Team View Rights & Excel Lock inside Edit Modal */}
+              {editRole === 'ADMIN' ? (
+                <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-900 font-semibold">
+                  Super Admin has unrestricted access to all pages, P&amp;L, Invoice Costing, Team Management, and Excel downloads.
+                </div>
+              ) : (
+                <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                      Team View Rights &amp; Permissions
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        onClick={() => applyPermissionPreset(setEditPermissions, 'DOCS_ONLY')}
+                        className="px-2 py-0.5 text-[10px] font-bold bg-white border border-slate-300 hover:bg-slate-100 rounded text-slate-700"
+                      >
+                        Docs Only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPermissionPreset(setEditPermissions, 'OPERATIONS')}
+                        className="px-2 py-0.5 text-[10px] font-bold bg-white border border-slate-300 hover:bg-slate-100 rounded text-slate-700"
+                      >
+                        Operations
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPermissionPreset(setEditPermissions, 'ACCOUNTS')}
+                        className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded text-indigo-800"
+                      >
+                        Accounts + P&amp;L
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {VIEW_PERMISSION_ITEMS.map((item) => (
+                      <label
+                        key={item.key}
+                        className="flex items-center gap-2 text-xs text-slate-700 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer hover:bg-sky-50/40"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={editPermissions[item.key]}
+                          onChange={(e) =>
+                            setEditPermissions((prev) => ({
+                              ...prev,
+                              [item.key]: e.target.checked,
+                            }))
+                          }
+                          className="rounded border-slate-300 text-sky-700 focus:ring-sky-500"
+                        />
+                        <span className="font-medium truncate">{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                    <label className="flex items-center gap-2 text-xs text-indigo-950 bg-indigo-50/70 px-2.5 py-2 rounded-lg border border-indigo-200 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={editPermissions.viewProfitLoss}
+                        onChange={(e) =>
+                          setEditPermissions((prev) => ({
+                            ...prev,
+                            viewProfitLoss: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-indigo-300 text-indigo-700"
+                      />
+                      <span>View Profit &amp; Loss, Owner Summary &amp; Team Briefing PDF</span>
+                    </label>
+
+                    <label className="flex items-center gap-2 text-xs text-sky-950 bg-sky-50/70 px-2.5 py-2 rounded-lg border border-sky-200 cursor-pointer font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={editPermissions.editInvoiceCosting}
+                        onChange={(e) =>
+                          setEditPermissions((prev) => ({
+                            ...prev,
+                            editInvoiceCosting: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-sky-300 text-sky-700"
+                      />
+                      <span>Add / Edit Freight Invoice Actual Costs &amp; Penalties</span>
+                    </label>
+
+                    <label className="flex items-center gap-2 text-xs text-amber-950 bg-amber-50 px-2.5 py-2 rounded-lg border border-amber-300 cursor-pointer font-bold">
+                      <input
+                        type="checkbox"
+                        checked={editPermissions.canExportExcel}
+                        onChange={(e) =>
+                          setEditPermissions((prev) => ({
+                            ...prev,
+                            canExportExcel: e.target.checked,
+                          }))
+                        }
+                        className="rounded border-amber-400 text-amber-700"
+                      />
+                      <span>Allow Excel (.xlsx) Downloads — Admin Permission Only</span>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -932,9 +1269,6 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                     {showEditPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                <span className="text-[10px] text-slate-500 mt-1 block">
-                  Changes sync immediately to Cloud Firestore across all devices.
-                </span>
               </div>
 
               <div className="pt-2 border-t border-slate-200 flex justify-end gap-2">
@@ -949,7 +1283,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                   type="submit"
                   className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-sm"
                 >
-                  Save ID &amp; Password
+                  Save Rights &amp; Key
                 </button>
               </div>
             </form>

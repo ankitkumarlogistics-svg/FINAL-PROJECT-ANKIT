@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   FreightInvoice,
-  ShippingLinePayment,
   Quotation,
   CompanyProfile,
   BookingConfirmation,
@@ -9,8 +8,6 @@ import {
 import {
   computeCustomerInvoiceFinance,
   computeInvoiceProfitLoss,
-  computeShippingPaymentFinance,
-  isQuotationConfirmedForBusiness,
 } from '../utils/interconnection';
 import { downloadPaginatedBlocksAsPdf, printElement } from '../utils/pdfExport';
 import { CompanyLogo } from './CompanyLogo';
@@ -26,7 +23,6 @@ import {
   TrendingDown,
   FileText,
   Calendar,
-  Anchor,
   Clock,
   Check,
   ShieldAlert,
@@ -40,7 +36,6 @@ export interface TeamFinanceReportModalProps {
   isFilteredViewActive?: boolean;
   bookings?: BookingConfirmation[];
   quotations?: Quotation[];
-  shippingPayments?: ShippingLinePayment[];
   company: CompanyProfile;
   preparedByName?: string;
 }
@@ -63,7 +58,6 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
   filteredInvoices,
   isFilteredViewActive = false,
   quotations = [],
-  shippingPayments = [],
   company,
   preparedByName = 'Management / Admin',
 }) => {
@@ -85,7 +79,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
   const [includeOverdue, setIncludeOverdue] = useState(true);
   const [includeReceived, setIncludeReceived] = useState(true);
   const [includeShipmentPL, setIncludeShipmentPL] = useState(true);
-  const [includeUpcomingAndSL, setIncludeUpcomingAndSL] = useState(true);
+  const [includeUpcomingAndChecklist, setIncludeUpcomingAndChecklist] = useState(true);
 
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);
@@ -137,27 +131,10 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
     return invoices;
   }, [scope, invoices, filteredInvoices, fromDate, toDate]);
 
-  // Scoped Shipping Line Payments (matched via Booking No when filtered, or all when ALL)
-  const scopedShippingPayments = useMemo(() => {
-    if (scope === 'ALL') return shippingPayments;
-    const bkSet = new Set(
-      scopedInvoices.map((i) => (i.bookingNo || '').trim().toUpperCase()).filter(Boolean)
-    );
-    const idSet = new Set(
-      scopedInvoices.map((i) => i.linkedShippingPaymentId).filter(Boolean) as string[]
-    );
-    return shippingPayments.filter((p) => {
-      if (idSet.has(p.id)) return true;
-      const pBk = (p.bookingNo || '').trim().toUpperCase();
-      if (pBk && bkSet.has(pBk)) return true;
-      return false;
-    });
-  }, [scope, scopedInvoices, shippingPayments]);
-
   const analytics = useMemo(() => {
     const rows = scopedInvoices.map((inv) => {
       const fin = computeCustomerInvoiceFinance(inv);
-      const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+      const pl = computeInvoiceProfitLoss(inv);
       return { invoice: inv, finance: fin, pl };
     });
 
@@ -265,31 +242,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       ({ invoice, finance }) => finance.outstandingJpy > 0 && !(invoice.paymentDueDate || '').trim()
     );
 
-    // 5. Shipping Line Payables Summary
-    let slPayableJpy = 0;
-    let slPaidJpy = 0;
-    let slPendingJpy = 0;
-    let slUrgentCount = 0;
-    const slRows = scopedShippingPayments
-      .map((p) => {
-        const fin = computeShippingPaymentFinance(p);
-        slPayableJpy += fin.payableJpy;
-        slPaidJpy += fin.paidJpy;
-        slPendingJpy += fin.outstandingJpy;
-        if (fin.outstandingJpy > 0 && fin.deadlineInfo.isUrgentRed) slUrgentCount += 1;
-        return { payment: p, finance: fin };
-      })
-      .sort((a, b) => {
-        const aUnpaid = a.finance.outstandingJpy > 0 ? 0 : 1;
-        const bUnpaid = b.finance.outstandingJpy > 0 ? 0 : 1;
-        if (aUnpaid !== bUnpaid) return aUnpaid - bUnpaid;
-        return (a.payment.paymentDeadline || '9999-12-31').localeCompare(
-          b.payment.paymentDeadline || '9999-12-31'
-        );
-      });
-
-    const excludedQuotesCount = quotations.filter((q) => !isQuotationConfirmedForBusiness(q)).length;
-    const netCashPositionJpy = totalReceivedJpy - slPaidJpy;
+    const excludedQuotesCount = quotations.length;
 
     return {
       rows,
@@ -316,15 +269,9 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       missingCostRows,
       lossMakingRows,
       missingDueDateRows,
-      slPayableJpy,
-      slPaidJpy,
-      slPendingJpy,
-      slUrgentCount,
-      slRows,
       excludedQuotesCount,
-      netCashPositionJpy,
     };
-  }, [scopedInvoices, shippingPayments, scopedShippingPayments, quotations]);
+  }, [scopedInvoices, quotations]);
 
   if (!isOpen) return null;
 
@@ -342,8 +289,6 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
   const urgentChunks = chunkArray(analytics.urgentReceivableRows, 11);
   const receivedChunks = chunkArray(analytics.receivedRows, 11);
   const shipmentChunks = chunkArray(analytics.rows, 12);
-  const slPendingRows = analytics.slRows.filter((r) => r.finance.outstandingJpy > 0);
-  const slChunks = chunkArray(slPendingRows, 10);
   const upcomingChunks = chunkArray(analytics.upcomingSafeRows, 10);
 
   const handleDownloadPdf = async () => {
@@ -517,11 +462,11 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
               <label className="inline-flex items-center gap-1 cursor-pointer font-semibold text-amber-800">
                 <input
                   type="checkbox"
-                  checked={includeUpcomingAndSL}
-                  onChange={(e) => setIncludeUpcomingAndSL(e.target.checked)}
+                  checked={includeUpcomingAndChecklist}
+                  onChange={(e) => setIncludeUpcomingAndChecklist(e.target.checked)}
                   className="rounded border-slate-300 text-amber-600"
                 />
-                SL Payables &amp; Checklist
+                Upcoming &amp; Checklist
               </label>
             </div>
           </div>
@@ -588,7 +533,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                     PROFIT &amp; LOSS, OVERDUE &amp; RECEIVED PAYMENT BRIEFING REPORT
                   </div>
                   <div className="text-[10.5px] text-slate-300">
-                    Selling Price vs. Actual Shipping Line Cost · Customer Collections · Carrier Deadlines · Action Items
+                    Selling Price vs. Actual Shipment Cost · Customer Collections · Overdue Follow-ups · Action Items
                   </div>
                 </div>
                 <div className="text-right font-mono text-[10.5px] text-amber-300 font-bold">
@@ -739,17 +684,16 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
 
                   <div className="border border-slate-300 bg-slate-50 rounded-lg p-2.5">
                     <div className="text-[9.5px] font-bold uppercase text-slate-700">
-                      Shipping Line Payables
+                      Costing Audit Status
                     </div>
                     <div className="text-xs font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
-                      Paid: ¥{analytics.slPaidJpy.toLocaleString()}
+                      Costed: {analytics.costedCount} / {scopedInvoices.length}
                     </div>
-                    <div className="text-xs font-mono font-extrabold text-rose-700 tabular-nums">
-                      Due: ¥{analytics.slPendingJpy.toLocaleString()}
+                    <div className="text-xs font-mono font-extrabold text-amber-800 tabular-nums">
+                      Pending: {analytics.missingCostRows.length} inv
                     </div>
                     <div className="text-[9.5px] text-slate-500 mt-0.5">
-                      Net Cashflow: {analytics.netCashPositionJpy >= 0 ? '+' : '-'}¥
-                      {Math.abs(analytics.netCashPositionJpy).toLocaleString()}
+                      Loss Shipments: {analytics.lossCount}
                     </div>
                   </div>
                 </div>
@@ -1117,7 +1061,9 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                       ¥{pl.actualCostJpy.toLocaleString()}
                                     </div>
                                     <div className="text-[8px] font-sans text-slate-500">
-                                      {pl.costSource === 'SHIPPING_PAYMENT_LINKED' ? 'SL Linked' : 'Entered'}
+                                      {pl.extraOrPenaltyCount > 0
+                                        ? `${pl.extraOrPenaltyCount} extra/penalty`
+                                        : 'Entered'}
                                     </div>
                                   </>
                                 ) : (
@@ -1189,8 +1135,8 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
               </>
             )}
 
-            {/* BLOCK 6: UPCOMING RECEIVABLES, SHIPPING LINE PAYABLES & TEAM AUDIT CHECKLIST */}
-            {includeUpcomingAndSL && (
+            {/* BLOCK 6: UPCOMING RECEIVABLES & TEAM AUDIT CHECKLIST */}
+            {includeUpcomingAndChecklist && (
               <>
                 {/* Upcoming Safe Customer Receivables (Not Overdue Yet) */}
                 {upcomingChunks.map((chunk, chunkIdx) => {
@@ -1201,7 +1147,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                         <div className="bg-amber-700 text-white px-3 py-1.5 rounded-t flex items-center justify-between">
                           <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider">
                             <Clock className="w-3.5 h-3.5 text-amber-200" />
-                            <span>5A. UPCOMING CUSTOMER RECEIVABLES (NOT YET OVERDUE)</span>
+                            <span>5. UPCOMING CUSTOMER RECEIVABLES (NOT YET OVERDUE)</span>
                           </div>
                           <span className="font-mono text-[10.5px] font-bold">
                             Pending: ¥{analytics.upcomingSafeBalanceJpy.toLocaleString()}
@@ -1238,84 +1184,6 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                 ¥{finance.totalJpy.toLocaleString()}
                               </td>
                               <td className="p-1.5 text-right font-mono font-bold text-amber-900 tabular-nums">
-                                ¥{finance.outstandingJpy.toLocaleString()}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  );
-                })}
-
-                {/* Shipping Line Payables Pending (Critical for B/L Release) */}
-                {slChunks.map((chunk, chunkIdx) => {
-                  const isFirst = chunkIdx === 0;
-                  return (
-                    <div key={`sl-${chunkIdx}`} data-pdf-block={`sl-${chunkIdx}`} className="bg-white">
-                      {isFirst && (
-                        <div className="bg-slate-800 text-white px-3 py-1.5 rounded-t flex items-center justify-between">
-                          <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider">
-                            <Anchor className="w-3.5 h-3.5 text-amber-300" />
-                            <span>5B. SHIPPING LINE PAYABLES DUE (CARRIER BILLS / B/L RELEASE CUTOFF)</span>
-                          </div>
-                          <span className="font-mono text-[10.5px] font-bold text-amber-300">
-                            Pending Carrier Due: ¥{analytics.slPendingJpy.toLocaleString()} ({analytics.slUrgentCount} urgent)
-                          </span>
-                        </div>
-                      )}
-                      <table className="w-full text-[9.5px] border-collapse border border-slate-300">
-                        <thead>
-                          <tr className="bg-slate-100 text-slate-800 font-bold border-b border-slate-300">
-                            <th className="p-1.5 border-r border-slate-300 text-left w-[20%]">Shipping Line</th>
-                            <th className="p-1.5 border-r border-slate-300 text-left w-[18%]">Booking / B/L</th>
-                            <th className="p-1.5 border-r border-slate-300 text-left w-[18%]">Deadline &amp; Urgency</th>
-                            <th className="p-1.5 border-r border-slate-300 text-right w-[14%]">Payable</th>
-                            <th className="p-1.5 border-r border-slate-300 text-right w-[14%]">Paid</th>
-                            <th className="p-1.5 text-right w-[16%]">Carrier Balance</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {chunk.map(({ payment, finance }) => (
-                            <tr
-                              key={payment.id}
-                              className={`border-b border-slate-200 ${
-                                finance.deadlineInfo.isUrgentRed ? 'bg-rose-50/60' : ''
-                              }`}
-                            >
-                              <td className="p-1.5 border-r border-slate-200 font-bold text-slate-900">
-                                {payment.shippingLineName}
-                                <div className="text-[8.5px] font-normal text-slate-500">
-                                  {payment.paymentRefNo}
-                                </div>
-                              </td>
-                              <td className="p-1.5 border-r border-slate-200 font-mono">
-                                BK: {payment.bookingNo || '—'}
-                                <div className="text-[8.5px] text-slate-500">
-                                  BL: {payment.blNo || '—'}
-                                </div>
-                              </td>
-                              <td className="p-1.5 border-r border-slate-200">
-                                <div className="font-mono font-bold">
-                                  {payment.paymentDeadline || '—'}
-                                </div>
-                                <span
-                                  className={`inline-block px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase ${
-                                    finance.deadlineInfo.isUrgentRed
-                                      ? 'bg-rose-600 text-white'
-                                      : 'bg-slate-200 text-slate-700'
-                                  }`}
-                                >
-                                  {finance.deadlineInfo.badgeLabel}
-                                </span>
-                              </td>
-                              <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums">
-                                ¥{finance.payableJpy.toLocaleString()}
-                              </td>
-                              <td className="p-1.5 border-r border-slate-200 text-right font-mono text-emerald-700 tabular-nums">
-                                ¥{finance.paidJpy.toLocaleString()}
-                              </td>
-                              <td className="p-1.5 text-right font-mono font-extrabold text-rose-700 tabular-nums">
                                 ¥{finance.outstandingJpy.toLocaleString()}
                               </td>
                             </tr>

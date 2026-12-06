@@ -4,7 +4,6 @@ import {
   FreightInvoice,
   InvoiceStatus,
   Language,
-  ShippingLinePayment,
 } from '../types';
 import { translations } from '../utils/translations';
 import {
@@ -37,8 +36,10 @@ import { exportInvoicesToExcel } from '../utils/excelExport';
 interface InvoiceListProps {
   invoices: FreightInvoice[];
   bookings?: BookingConfirmation[];
-  shippingPayments?: ShippingLinePayment[];
   language?: Language;
+  canExportExcel?: boolean;
+  canViewProfitLoss?: boolean;
+  canEditCosting?: boolean;
   onView: (invoice: FreightInvoice) => void;
   onEdit: (invoice: FreightInvoice) => void;
   onEditCosting: (invoice: FreightInvoice) => void;
@@ -54,8 +55,10 @@ interface InvoiceListProps {
 export const InvoiceList: React.FC<InvoiceListProps> = ({
   invoices,
   bookings = [],
-  shippingPayments = [],
   language = 'en',
+  canExportExcel = false,
+  canViewProfitLoss = true,
+  canEditCosting = true,
   onView,
   onEdit,
   onEditCosting,
@@ -93,7 +96,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
     let paidInvoiceCount = 0;
 
     invoices.forEach((inv) => {
-      const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+      const pl = computeInvoiceProfitLoss(inv);
       const fin = computeCustomerInvoiceFinance(inv);
 
       totalSelling += pl.sellingJpy;
@@ -147,7 +150,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       paidInvoiceCount,
       collectionRatePct,
     };
-  }, [invoices, shippingPayments]);
+  }, [invoices]);
 
   // Filtered and searched records by Invoice Number, Booking Number, Customer Name, Status & P/L filter
   const filteredInvoices = useMemo(() => {
@@ -160,8 +163,8 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       }
 
       // 1B. Internal P&L Filter
-      if (plFilter !== 'ALL') {
-        const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+      if (canViewProfitLoss && plFilter !== 'ALL') {
+        const pl = computeInvoiceProfitLoss(inv);
         if (plFilter === 'LOSS' && !pl.isLoss) return false;
         if (plFilter === 'PROFIT' && (!pl.hasCostEntered || pl.isLoss)) return false;
         if (plFilter === 'COST_PENDING' && pl.hasCostEntered) return false;
@@ -204,7 +207,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
 
       return false;
     });
-  }, [invoices, bookings, shippingPayments, searchTerm, statusFilter, plFilter]);
+  }, [invoices, bookings, canViewProfitLoss, searchTerm, statusFilter, plFilter]);
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -221,6 +224,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   };
 
   const handleExportSelected = () => {
+    if (!canExportExcel) return;
     const listToExport =
       selectedIds.length > 0
         ? invoices.filter((i) => selectedIds.includes(i.id))
@@ -256,7 +260,8 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* INTERNAL PROFIT & LOSS + PAYMENT BRIEFING SUMMARY (Hidden from Customer PDF) */}
+      {/* INTERNAL PROFIT & LOSS + PAYMENT BRIEFING SUMMARY (Hidden from Customer PDF & restricted Staff) */}
+      {canViewProfitLoss && (
       <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
@@ -423,6 +428,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
         {/* Top Filter & Action Bar */}
@@ -469,30 +475,34 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
               </div>
 
               {/* Internal P&L Filter */}
-              <select
-                value={plFilter}
-                onChange={(e) => setPlFilter(e.target.value as any)}
-                className="text-xs bg-white border border-amber-300 rounded-lg px-2.5 py-2 text-slate-800 font-semibold focus:ring-2 focus:ring-amber-500 shadow-2xs"
-              >
-                <option value="ALL">All Cost &amp; P/L</option>
-                <option value="PROFIT">Profitable Shipments</option>
-                <option value="LOSS">Loss Shipments</option>
-                <option value="COST_PENDING">Actual Cost Pending</option>
-              </select>
+              {canViewProfitLoss && (
+                <select
+                  value={plFilter}
+                  onChange={(e) => setPlFilter(e.target.value as any)}
+                  className="text-xs bg-white border border-amber-300 rounded-lg px-2.5 py-2 text-slate-800 font-semibold focus:ring-2 focus:ring-amber-500 shadow-2xs"
+                >
+                  <option value="ALL">All Cost &amp; P/L</option>
+                  <option value="PROFIT">Profitable Shipments</option>
+                  <option value="LOSS">Loss Shipments</option>
+                  <option value="COST_PENDING">Actual Cost Pending</option>
+                </select>
+              )}
             </div>
 
           {/* Right Action Buttons */}
           <div className="flex items-center gap-2 shrink-0 justify-between sm:justify-end">
-            {/* Excel download */}
-            <button
-              type="button"
-              onClick={handleExportSelected}
-              className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
-              title="Download records in Excel"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              Excel ({selectedIds.length > 0 ? selectedIds.length : 'All'})
-            </button>
+            {/* Excel download (Admin permission required) */}
+            {canExportExcel && (
+              <button
+                type="button"
+                onClick={handleExportSelected}
+                className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
+                title="Download records in Excel"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                Excel ({selectedIds.length > 0 ? selectedIds.length : 'All'})
+              </button>
+            )}
 
             {/* Create New Invoice Button */}
             <button
@@ -575,7 +585,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
           <div className="block md:hidden divide-y divide-slate-200">
             {filteredInvoices.map((inv) => {
               const fin = computeCustomerInvoiceFinance(inv);
-              const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+              const pl = computeInvoiceProfitLoss(inv);
               const StatusIcon = (statusStyles[inv.status] || statusStyles.PENDING).icon;
               return (
                 <div
@@ -668,6 +678,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                   </div>
 
                   {/* Internal Selling / Actual Cost / Profit & Loss Strip */}
+                  {canViewProfitLoss && (
                   <div className="grid grid-cols-3 gap-1.5 bg-amber-50/60 border border-amber-200 rounded-lg p-2 text-[10.5px]">
                     <div>
                       <div className="text-slate-500 font-semibold">Selling</div>
@@ -676,7 +687,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                       </div>
                     </div>
                     <div>
-                      <div className="text-amber-800 font-semibold">Actual SL Cost</div>
+                      <div className="text-amber-800 font-semibold">Actual Cost</div>
                       <div className="font-mono font-bold text-amber-950">
                         ¥{pl.actualCostJpy.toLocaleString()}
                       </div>
@@ -695,6 +706,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                       </div>
                     </div>
                   </div>
+                  )}
 
                   {/* Mobile Action Bar */}
                   <div className="pt-1 flex items-center gap-1.5">
@@ -709,15 +721,17 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                     </button>
 
                     {/* Edit Cost & P&L */}
-                    <button
-                      type="button"
-                      onClick={() => onEditCosting(inv)}
-                      className="py-2 px-2.5 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg flex items-center gap-1"
-                      title="Manage Actual Shipping Cost & P/L"
-                    >
-                      <Calculator className="w-3.5 h-3.5" />
-                      <span>Cost</span>
-                    </button>
+                    {canEditCosting && (
+                      <button
+                        type="button"
+                        onClick={() => onEditCosting(inv)}
+                        className="py-2 px-2.5 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg flex items-center gap-1"
+                        title="Manage Actual Shipment Cost & P/L"
+                      >
+                        <Calculator className="w-3.5 h-3.5" />
+                        <span>Cost</span>
+                      </button>
+                    )}
 
                     {/* Send to Customer */}
                     <button
@@ -797,7 +811,9 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                   <th className="py-3 px-3 font-bold">B/L & Ref</th>
                   <th className="py-3 px-3 font-bold">Rate</th>
                   <th className="py-3 px-3 font-bold text-right">Selling (Inv)</th>
-                  <th className="py-3 px-3 font-bold text-right bg-amber-50/70">Actual Cost &amp; P/L</th>
+                  {canViewProfitLoss && (
+                    <th className="py-3 px-3 font-bold text-right bg-amber-50/70">Actual Cost &amp; P/L</th>
+                  )}
                   <th className="py-3 px-3 font-bold">{t.dueDate}</th>
                   <th className="py-3 px-3 font-bold">{t.paymentStatus}</th>
                   <th className="py-3 px-3 font-bold text-right">{t.actions}</th>
@@ -806,7 +822,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
               <tbody className="divide-y divide-slate-200">
                 {filteredInvoices.map((inv) => {
                   const fin = computeCustomerInvoiceFinance(inv);
-                  const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+                  const pl = computeInvoiceProfitLoss(inv);
                   const StatusIcon = (statusStyles[inv.status] || statusStyles.PENDING).icon;
                   return (
                     <tr
@@ -896,7 +912,8 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                         </div>
                       </td>
 
-                      {/* Internal Actual Shipping Line Cost & Profit/Loss */}
+                      {/* Internal Actual Shipment Cost & Profit/Loss */}
+                      {canViewProfitLoss && (
                       <td className="py-3 px-3 text-right bg-amber-50/30">
                         {pl.hasCostEntered ? (
                           <div className="space-y-0.5">
@@ -921,28 +938,33 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                               >
                                 {pl.isLoss ? 'LOSS' : 'PROFIT'} {pl.marginPct}%
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => onEditCosting(inv)}
-                                className="text-[9.5px] font-bold text-amber-800 hover:underline"
-                                title="Edit Actual Shipping Line Cost"
-                              >
-                                Edit
-                              </button>
+                              {canEditCosting && (
+                                <button
+                                  type="button"
+                                  onClick={() => onEditCosting(inv)}
+                                  className="text-[9.5px] font-bold text-amber-800 hover:underline"
+                                  title="Edit Actual Cost"
+                                >
+                                  Edit
+                                </button>
+                              )}
                             </div>
                           </div>
-                        ) : (
+                        ) : canEditCosting ? (
                           <button
                             type="button"
                             onClick={() => onEditCosting(inv)}
                             className="px-2 py-1 text-[10.5px] font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 border border-amber-300 rounded inline-flex items-center gap-1"
-                            title="Enter Actual Shipping Line Cost for this Shipment"
+                            title="Enter Actual Shipment Cost for this Invoice"
                           >
                             <Calculator className="w-3 h-3" />
                             + Actual Cost
                           </button>
+                        ) : (
+                          <span className="text-[10.5px] text-slate-400">Pending</span>
                         )}
                       </td>
+                      )}
 
                       {/* Due Date with RED Deadline Alert */}
                       <td className="py-3 px-3 font-mono text-xs">
@@ -1002,6 +1024,18 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                             <Download className="w-3.5 h-3.5" />
                             PDF
                           </button>
+
+                          {canEditCosting && !canViewProfitLoss && (
+                            <button
+                              type="button"
+                              onClick={() => onEditCosting(inv)}
+                              className="px-2 py-1 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded flex items-center gap-1 transition-colors"
+                              title="Add or Edit Actual Cost"
+                            >
+                              <Calculator className="w-3.5 h-3.5" />
+                              Cost
+                            </button>
+                          )}
 
                           {/* Send to Customer */}
                           <button

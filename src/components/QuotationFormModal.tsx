@@ -2,10 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Quotation,
   QuotationStatus,
-  QuotationMethod,
   InvoiceItem,
-  BookingConfirmation,
-  Customer,
 } from '../types';
 import {
   DEFAULT_QUOTATION_TERMS,
@@ -17,11 +14,9 @@ import {
   X,
   Plus,
   Trash2,
-  Link2,
   FileText,
   Sparkles,
   RotateCcw,
-  CheckCircle2,
   Info,
 } from 'lucide-react';
 
@@ -30,9 +25,6 @@ interface QuotationFormModalProps {
   onClose: () => void;
   onSave: (quotation: Quotation) => void;
   initialData?: Quotation | null;
-  availableBookings: BookingConfirmation[];
-  customers: Customer[];
-  prefillFromBooking?: BookingConfirmation | null;
 }
 
 const SELLING_CHARGE_TYPES = [
@@ -51,22 +43,12 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
   onClose,
   onSave,
   initialData,
-  availableBookings,
-  customers,
-  prefillFromBooking,
 }) => {
-  const [quotationMethod, setQuotationMethod] = useState<QuotationMethod>('REFERENCE');
   const [formData, setFormData] = useState<Partial<Quotation>>({
     quotationNo: '',
     date: new Date().toISOString().slice(0, 10),
-    validUntil: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
+    validUntil: '',
     status: 'DRAFT',
-    bookingNo: '',
-    shipmentNo: '',
-    blNo: '',
-    customerName: '',
-    customerAddress: '',
-    customerEmail: '',
     portFrom: '',
     portTo: '',
     shippingCompany: '',
@@ -80,7 +62,6 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
     exchangeRate: 155,
     containerCount: 1,
     containerSize: "40' HC",
-    containerNumbers: '',
     remarks: '',
   });
 
@@ -109,76 +90,6 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
     return Math.round(withTax);
   };
 
-  const applyBooking = useCallback(
-    (b: BookingConfirmation, forceFillItems = false) => {
-      const matchCount = b.cargoVolumeSize?.match(/(\d+)\s*X/i);
-      const parsedCount = b.containerCount || (matchCount ? parseInt(matchCount[1], 10) : 1);
-      const parsedSize = b.containerSize || (b.cargoVolumeSize?.includes('20') ? "20' GP" : "40' HC");
-      const matchedCustomer = customers.find(
-        (c) => c.name.trim().toLowerCase() === (b.customerCompany || '').trim().toLowerCase()
-      );
-      const addr = matchedCustomer
-        ? [matchedCustomer.addressLine1, matchedCustomer.addressLine2].filter(Boolean).join(', ')
-        : b.consigneeAddress || '';
-
-      setQuotationMethod('CONFIRMED_BOOKING');
-      setFormData((prev) => ({
-        ...prev,
-        linkedBookingId: b.id,
-        bookingNo: b.bookingNumber,
-        shipmentNo: b.shipmentNo || prev.shipmentNo || `SHP-${b.bookingNumber}`,
-        blNo: b.blNo || prev.blNo || '',
-        customerId: matchedCustomer?.id,
-        customerName: b.customerCompany,
-        customerAddress: addr || prev.customerAddress || '',
-        customerEmail: matchedCustomer?.email || prev.customerEmail || '',
-        portFrom: b.pol || b.por || 'NAGOYA',
-        portTo: b.pod || b.pody || 'DUBLIN',
-        shippingCompany: b.shippingCompany || '',
-        vesselVoyage: `${b.vessel || ''} ${b.voyage || ''}`.trim(),
-        etd: b.etd || '',
-        eta: b.eta || '',
-        cyOpenDate: b.cyCutOpen || b.cyOpenDate || '',
-        cyCutDate: b.cyCutDate || '',
-        shipmentMode: b.cargoVolumeSize || `${parsedCount} X ${parsedSize}`,
-        freightTerm: (b.freightTerm || '').includes('COLLECT') ? 'COLLECT' : 'PREPAID',
-        containerCount: parsedCount,
-        containerSize: parsedSize,
-        containerNumbers: b.containerNumbers || '',
-        status: prev.status === 'DRAFT' ? 'ACCEPTED' : prev.status || 'ACCEPTED',
-        remarks: b.commodity ? `COMMODITY: ${b.commodity}` : prev.remarks || '',
-      }));
-
-      setSellingItems((prev) => {
-        if (prev.length > 0 && !forceFillItems) return prev;
-        const fx = Number(formData.exchangeRate) || 155;
-        return [
-          {
-            id: `qs-${Date.now()}-1`,
-            details: 'Freight',
-            description: `OCEAN FREIGHT TO ${b.pod || 'PORT'} (${parsedCount} X ${parsedSize})`,
-            currency: 'USD',
-            unitPrice: 2200,
-            quantity: parsedCount,
-            taxRate: 0,
-            lineTotalJpy: Math.round(2200 * parsedCount * fx),
-          },
-          {
-            id: `qs-${Date.now()}-2`,
-            details: 'THC',
-            description: `TERMINAL HANDLING & DOC FEE (${parsedCount} CONT.)`,
-            currency: 'JPY',
-            unitPrice: 35000,
-            quantity: parsedCount,
-            taxRate: 10,
-            lineTotalJpy: Math.round(35000 * parsedCount * 1.1),
-          },
-        ];
-      });
-    },
-    [customers, formData.exchangeRate]
-  );
-
   useEffect(() => {
     if (!isOpen) {
       setShowUnsavedPrompt(false);
@@ -192,48 +103,20 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
     setShowUnsavedPrompt(false);
 
     if (initialData) {
-      const hasBk = Boolean((initialData.bookingNo || '').trim());
-      setQuotationMethod(
-        initialData.quotationMethod || (hasBk ? 'CONFIRMED_BOOKING' : 'REFERENCE')
-      );
       setFormData({
         ...initialData,
-        bookingNo: initialData.bookingNo || '',
-        shipmentNo: initialData.shipmentNo || '',
-        blNo: initialData.blNo || '',
         cyOpenDate: initialData.cyOpenDate || '',
         cyCutDate: initialData.cyCutDate || '',
       });
       setSellingItems(initialData.sellingItems || []);
       setTermsList(getQuotationTermsArray(initialData));
-    } else if (prefillFromBooking) {
-      const rnd = Math.floor(1000 + Math.random() * 9000);
-      setQuotationMethod('CONFIRMED_BOOKING');
-      setFormData({
-        quotationNo: `QT-2026-${rnd}`,
-        date: new Date().toISOString().slice(0, 10),
-        validUntil: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
-        status: 'ACCEPTED',
-        exchangeRate: 155,
-      });
-      setSellingItems([]);
-      setTermsList([...DEFAULT_QUOTATION_TERMS]);
-      const timer = setTimeout(() => applyBooking(prefillFromBooking, true), 0);
-      return () => clearTimeout(timer);
     } else {
       const rnd = Math.floor(1000 + Math.random() * 9000);
-      setQuotationMethod('REFERENCE');
       setFormData({
         quotationNo: `QT-2026-${rnd}`,
         date: new Date().toISOString().slice(0, 10),
         validUntil: '',
         status: 'DRAFT',
-        bookingNo: '',
-        shipmentNo: '',
-        blNo: '',
-        customerName: '',
-        customerAddress: '',
-        customerEmail: '',
         portFrom: '',
         portTo: '',
         shippingCompany: '',
@@ -247,7 +130,6 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
         exchangeRate: 155,
         containerCount: 1,
         containerSize: "40' HC",
-        containerNumbers: '',
         remarks: '',
       });
       setSellingItems([
@@ -264,7 +146,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
       ]);
       setTermsList([...DEFAULT_QUOTATION_TERMS]);
     }
-  }, [isOpen, initialData, prefillFromBooking]);
+  }, [isOpen, initialData]);
 
   const forceClose = useCallback(() => {
     setShowUnsavedPrompt(false);
@@ -311,33 +193,9 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
 
   const totalSellingJpy = computedSellingItems.reduce((s, i) => s + i.lineTotalJpy, 0);
 
-  const handleMethodSwitch = (method: QuotationMethod) => {
-    setIsDirty(true);
-    setValidationError('');
-    setQuotationMethod(method);
-    if (method === 'REFERENCE') {
-      setFormData((p) => ({
-        ...p,
-        linkedBookingId: undefined,
-        bookingNo: '',
-        shipmentNo: '',
-        blNo: '',
-        status: p.status === 'ACCEPTED' || p.status === 'CONVERTED' ? 'SENT' : p.status,
-      }));
-    }
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError('');
-
-    const cleanBookingNo = (formData.bookingNo || '').trim().toUpperCase();
-    if (quotationMethod === 'CONFIRMED_BOOKING' && !cleanBookingNo) {
-      setValidationError(
-        'Confirmed Booking method requires a Booking Number. Enter a Booking No or switch to Method 1 (Customer Quotation without Booking No).'
-      );
-      return;
-    }
 
     const cleanTerms = termsList.map((t) => t.trim()).filter(Boolean);
     const finalTermsList = cleanTerms.length > 0 ? cleanTerms : [...DEFAULT_QUOTATION_TERMS];
@@ -353,23 +211,10 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
             id: `qh-${Date.now()}`,
             status: nextStatus,
             date: new Date().toISOString().slice(0, 10),
-            note: initialData
-              ? `Status updated to ${nextStatus}${cleanBookingNo ? ` (Booking #${cleanBookingNo})` : ''}`
-              : cleanBookingNo
-              ? `Confirmed booking quotation created (Booking #${cleanBookingNo})`
-              : 'Reference customer quotation created',
+            note: initialData ? `Status updated to ${nextStatus}` : 'Standalone freight quotation created',
           },
         ]
       : prevHistory;
-
-    // Preserve existing costing totals if editing; new quotations keep cost at 0 until entered via Costing Module
-    const preservedCostItems = initialData?.costItems || [];
-    const preservedCostJpy = initialData?.totalCostJpy || 0;
-    const netProfitLossJpy = initialData?.linkedCostingId ? totalSellingJpy - preservedCostJpy : 0;
-    const profitMarginPct =
-      initialData?.linkedCostingId && totalSellingJpy > 0
-        ? Math.round((netProfitLossJpy / totalSellingJpy) * 1000) / 10
-        : 0;
 
     const record: Quotation = {
       ...(formData as Quotation),
@@ -379,12 +224,14 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
       date: formData.date || now.slice(0, 10),
       validUntil: formData.validUntil || '',
       status: nextStatus,
-      quotationMethod: cleanBookingNo ? 'CONFIRMED_BOOKING' : 'REFERENCE',
-      bookingNo: cleanBookingNo,
-      shipmentNo: cleanBookingNo ? (formData.shipmentNo || '').trim().toUpperCase() : '',
-      blNo: cleanBookingNo ? (formData.blNo || '').trim().toUpperCase() : '',
-      customerName: cleanBookingNo ? formData.customerName?.trim() || '' : '',
-      customerAddress: cleanBookingNo ? formData.customerAddress || '' : '',
+      quotationMethod: 'REFERENCE',
+      linkedBookingId: undefined,
+      bookingNo: '',
+      shipmentNo: '',
+      blNo: '',
+      customerName: '',
+      customerAddress: '',
+      customerEmail: '',
       portFrom: formData.portFrom || '',
       portTo: formData.portTo || '',
       shippingCompany: formData.shippingCompany || '',
@@ -400,10 +247,14 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
       containerSize: formData.containerSize || "40' HC",
       sellingItems: computedSellingItems,
       totalSellingJpy,
-      costItems: preservedCostItems,
-      totalCostJpy: preservedCostJpy,
-      netProfitLossJpy,
-      profitMarginPct,
+      costItems: [],
+      totalCostJpy: 0,
+      netProfitLossJpy: 0,
+      profitMarginPct: 0,
+      linkedInvoiceId: undefined,
+      linkedInvoiceNo: undefined,
+      linkedCostingId: undefined,
+      linkedCostingNo: undefined,
       statusHistory,
       remarks: formData.remarks || '',
       termsList: finalTermsList,
@@ -443,7 +294,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                     : 'Create Freight Quotation'}
                 </h3>
                 <p className="text-[11px] sm:text-xs text-slate-500">
-                  Prepare customer freight rate quotes. Link to Costing module later only after Booking Number confirmation.
+                  Standalone spot rate quotation — separate from Bookings, Freight Invoices, and Profit &amp; Loss.
                 </p>
               </div>
             </div>
@@ -472,149 +323,12 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                 </div>
               )}
 
-              {/* Two-Stage Quotation Method Selector */}
-              <div className="space-y-2">
-                <label className="block font-bold text-slate-700 uppercase tracking-wider text-[11px]">
-                  Quotation Stage / Method
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => handleMethodSwitch('REFERENCE')}
-                    className={`text-left p-3.5 rounded-xl border-2 transition-all ${
-                      quotationMethod === 'REFERENCE'
-                        ? 'border-sky-600 bg-sky-50/70 shadow-2xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900 text-xs">
-                        Method 1: Customer Quotation (Without Booking No)
-                      </span>
-                      {quotationMethod === 'REFERENCE' && (
-                        <CheckCircle2 className="w-4 h-4 text-sky-700 shrink-0" />
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-600 mt-1">
-                      Spot rate quote for customer approval. Reference only — <strong>excluded</strong> from Shipment Costing &amp; P&amp;L.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleMethodSwitch('CONFIRMED_BOOKING')}
-                    className={`text-left p-3.5 rounded-xl border-2 transition-all ${
-                      quotationMethod === 'CONFIRMED_BOOKING'
-                        ? 'border-emerald-600 bg-emerald-50/70 shadow-2xs'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900 text-xs">
-                        Method 2: Confirmed Booking (With Booking No)
-                      </span>
-                      {quotationMethod === 'CONFIRMED_BOOKING' && (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-600 mt-1">
-                      Customer confirmed rate &amp; Booking No assigned. Eligible to enter in <strong>Costing &amp; P&amp;L</strong> module.
-                    </p>
-                  </button>
-                </div>
+              <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl flex items-start gap-2 text-sky-900">
+                <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
+                <span className="text-[11px] leading-relaxed">
+                  <strong>Standalone Customer Quotation:</strong> Create &amp; share this PDF with multiple customers. Quotations are completely separate and do not link to Bookings, Invoices, Costing, or Profit &amp; Loss.
+                </span>
               </div>
-
-              {/* Method 2: Booking Link & Reference Inputs */}
-              {quotationMethod === 'CONFIRMED_BOOKING' ? (
-                <div className="p-3.5 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="font-bold text-emerald-900 flex items-center gap-1.5">
-                      <Link2 className="w-4 h-4 text-emerald-700" />
-                      Link Booking Confirmation or Enter Booking Number
-                    </span>
-                    {availableBookings.length > 0 && (
-                      <select
-                        value={formData.linkedBookingId || ''}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          const b = availableBookings.find((x) => x.id === e.target.value);
-                          if (b) applyBooking(b);
-                        }}
-                        className="text-xs bg-white border border-emerald-300 rounded-lg px-2.5 py-1.5 text-slate-800 font-semibold"
-                      >
-                        <option value="">Select existing Booking to autofill...</option>
-                        {availableBookings.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.bookingNumber} {b.shipmentNo ? `(${b.shipmentNo})` : ''} · {b.customerCompany} ({b.pol} → {b.pod})
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block font-bold text-emerald-950 uppercase mb-1">
-                        Booking No *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={formData.bookingNo || ''}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setFormData((p) => ({
-                            ...p,
-                            bookingNo: e.target.value.toUpperCase(),
-                          }));
-                        }}
-                        placeholder="e.g. TYO0799646"
-                        className="w-full px-2.5 py-2 text-xs border border-emerald-300 bg-white rounded-lg font-mono font-bold"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-700 uppercase mb-1">
-                        Shipment No
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.shipmentNo || ''}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setFormData((p) => ({
-                            ...p,
-                            shipmentNo: e.target.value.toUpperCase(),
-                          }));
-                        }}
-                        placeholder="SHP-2026-0101"
-                        className="w-full px-2.5 py-2 text-xs border border-slate-300 bg-white rounded-lg font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-bold text-slate-700 uppercase mb-1">
-                        B/L No
-                      </label>
-                      <input
-                        type="text"
-                        value={formData.blNo || ''}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setFormData((p) => ({ ...p, blNo: e.target.value.toUpperCase() }));
-                        }}
-                        placeholder="B/L Reference"
-                        className="w-full px-2.5 py-2 text-xs border border-slate-300 bg-white rounded-lg font-mono"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3 bg-sky-50 border border-sky-200 rounded-xl flex items-start gap-2 text-sky-900">
-                  <Info className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
-                  <span className="text-[11px] leading-relaxed">
-                    <strong>Reference Quotation Mode:</strong> No Booking Number attached. You can send this PDF to the customer for rate approval without affecting company revenue, costing, or Profit &amp; Loss. If the customer accepts later, switch to <strong>Method 2</strong> or click <strong>Assign Booking #</strong>.
-                  </span>
-                </div>
-              )}
 
               {/* Section 1: Quotation Header */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -689,7 +403,6 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                     <option value="DRAFT">DRAFT</option>
                     <option value="SENT">SENT</option>
                     <option value="ACCEPTED">ACCEPTED</option>
-                    <option value="CONVERTED">CONVERTED</option>
                     <option value="REJECTED">REJECTED</option>
                     <option value="EXPIRED">EXPIRED</option>
                   </select>
@@ -1123,7 +836,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                   ¥{totalSellingJpy.toLocaleString()}
                 </strong>
                 <span className="ml-2 text-[11px] text-slate-400">
-                  ({quotationMethod === 'CONFIRMED_BOOKING' ? 'Confirmed Booking Method' : 'Reference Quote Only'})
+                  (Standalone Quotation — Not Linked)
                 </span>
               </div>
               <div className="flex items-center gap-2.5">

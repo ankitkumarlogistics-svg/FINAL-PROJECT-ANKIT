@@ -3,7 +3,6 @@ import {
   BookingConfirmation,
   FreightInvoice,
   Quotation,
-  ShippingLinePayment,
   PaymentTransaction,
   ActiveTab,
 } from '../types';
@@ -11,7 +10,6 @@ import {
   computeCustomerInvoiceFinance,
   computeInvoiceProfitLoss,
   computeOverallProfitLossSummary,
-  computeShippingPaymentFinance,
 } from '../utils/interconnection';
 import {
   TrendingUp,
@@ -24,7 +22,6 @@ import {
   Eye,
   PlusCircle,
   Search,
-  Anchor,
   ArrowRight,
   Plus,
   Receipt,
@@ -36,7 +33,7 @@ export interface OwnerSimpleDashboardProps {
   bookings: BookingConfirmation[];
   invoices: FreightInvoice[];
   quotations: Quotation[];
-  shippingPayments: ShippingLinePayment[];
+  canEditCosting?: boolean;
   onSaveInvoice: (invoice: FreightInvoice) => void;
   onEditCosting: (invoice: FreightInvoice) => void;
   onViewInvoice: (invoice: FreightInvoice) => void;
@@ -47,7 +44,7 @@ export interface OwnerSimpleDashboardProps {
 }
 
 type OwnerLang = 'en' | 'hi';
-type OwnerSubTab = 'action_today' | 'received_log' | 'shipment_pl' | 'carrier_due';
+type OwnerSubTab = 'action_today' | 'received_log' | 'shipment_pl';
 type PlListFilter = 'ALL' | 'PROFIT' | 'LOSS' | 'NO_COST';
 
 const COPY = {
@@ -58,27 +55,26 @@ const COPY = {
     downloadPdf: 'Download Simple PDF Report',
     netProfitTitle: 'Your Net Profit',
     netLossTitle: 'Your Net Loss',
-    formulaText: 'Customer Bills − Shipping Line Cost = Net Result',
+    formulaText: 'Customer Bills − Actual Shipment Cost = Net Result',
     receivedTitle: 'Money Received in Bank',
     receivedSub: 'Collected from customers so far',
     pendingTitle: 'Money Yet to Collect',
     overdueSub: 'Overdue / Late right now',
     dueSoonSub: 'Due within 5 days',
-    carrierDueTitle: 'To Pay Shipping Lines',
-    carrierPaidSub: 'Already paid to shipping lines',
+    costStatusTitle: 'Costing Status',
+    costEnteredSub: 'Invoices with actual cost entered',
     tabToday: 'Late & Urgent Money',
     tabReceived: 'Received Payments',
     tabShipmentPL: 'Each Shipment Profit / Loss',
-    tabCarrier: 'Shipping Line Bills',
     collectBtn: 'Record Payment',
     viewBillBtn: 'View Bill',
     fixCostBtn: 'Add Shipping Cost',
     customerBill: 'Customer Bill',
-    shippingCost: 'Shipping Cost',
+    shippingCost: 'Actual Cost',
     profitLabel: 'Profit',
     lossLabel: 'Loss',
     costPendingLabel: 'Cost Not Added Yet',
-    missingCostWarn: 'shipments are missing Shipping Line Cost. Add cost to see exact profit.',
+    missingCostWarn: 'shipments are missing Actual Cost (freight / drayage / penalties). Add cost inside Freight Invoice to see exact profit.',
     noOverdueTitle: 'Great news — zero customers are overdue right now.',
     noOverdueDesc: 'All customer payments are on time.',
     searchPlaceholder: 'Search customer name, booking #, or invoice #...',
@@ -90,7 +86,6 @@ const COPY = {
     newInvoice: 'New Invoice',
     allInvoices: 'Open All Invoices',
     customerPayPage: 'Open Customer Payments',
-    shippingPayPage: 'Open Shipping Bills',
   },
   hi: {
     pageTitle: 'Business Ka Aasan Hisaab (Owner View)',
@@ -99,27 +94,26 @@ const COPY = {
     downloadPdf: 'Aasan PDF Report Nikalein',
     netProfitTitle: 'Aapka Shuddh Munafa (Profit)',
     netLossTitle: 'Aapka Nuksaan (Loss)',
-    formulaText: 'Customer Bill − Shipping Kharcha = Aapka Bachaa / Nuksaan',
+    formulaText: 'Customer Bill − Asli Kharcha = Aapka Bachaa / Nuksaan',
     receivedTitle: 'Bank Mein Paisa Aa Gaya',
     receivedSub: 'Ab tak customers se mila paisa',
     pendingTitle: 'Customers Se Lena Baaki Hai',
     overdueSub: 'Late / Overdue paisa (turant maangein)',
     dueSoonSub: 'Agle 5 din mein due hai',
-    carrierDueTitle: 'Shipping Line Ko Dena Baaki',
-    carrierPaidSub: 'Shipping line ko ab tak diya gaya',
+    costStatusTitle: 'Kharcha Entry Status',
+    costEnteredSub: 'Jinka asli kharcha dala gaya hai',
     tabToday: 'Late & Urgent Paisa',
     tabReceived: 'Aaya Hua Paisa',
     tabShipmentPL: 'Har Shipment Ka Profit / Loss',
-    tabCarrier: 'Shipping Line Bills',
     collectBtn: 'Paisa Jama Karein',
     viewBillBtn: 'Bill Dekhein',
     fixCostBtn: 'Kharcha Daalein',
     customerBill: 'Customer Bill',
-    shippingCost: 'Shipping Kharcha',
+    shippingCost: 'Asli Kharcha',
     profitLabel: 'Munafa (Profit)',
     lossLabel: 'Nuksaan (Loss)',
     costPendingLabel: 'Kharcha Baaki Hai',
-    missingCostWarn: 'shipments ka Shipping Line kharcha abhi nahi dala hai. Sahi munafa dekhne ke liye kharcha daalein.',
+    missingCostWarn: 'shipments ka asli kharcha (freight / drayage / penalty) abhi nahi dala hai. Sahi munafa dekhne ke liye kharcha daalein.',
     noOverdueTitle: 'Bahut badhiya — kisi bhi customer ka paisa late (overdue) nahi hai.',
     noOverdueDesc: 'Sabhi customers ke payments time par hain.',
     searchPlaceholder: 'Customer ka naam, booking number, ya invoice number likhein...',
@@ -131,7 +125,6 @@ const COPY = {
     newInvoice: 'Naya Invoice',
     allInvoices: 'Saare Invoices Dekhein',
     customerPayPage: 'Customer Payment Page',
-    shippingPayPage: 'Shipping Line Payment Page',
   },
 };
 
@@ -139,7 +132,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
   bookings,
   invoices,
   quotations,
-  shippingPayments,
+  canEditCosting = true,
   onSaveInvoice,
   onEditCosting,
   onViewInvoice,
@@ -193,17 +186,17 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
   };
 
   const summary = useMemo(
-    () => computeOverallProfitLossSummary(quotations, invoices, shippingPayments),
-    [quotations, invoices, shippingPayments]
+    () => computeOverallProfitLossSummary(quotations, invoices),
+    [quotations, invoices]
   );
 
   const enrichedInvoices = useMemo(() => {
     return invoices.map((inv) => ({
       invoice: inv,
       finance: computeCustomerInvoiceFinance(inv),
-      pl: computeInvoiceProfitLoss(inv, shippingPayments),
+      pl: computeInvoiceProfitLoss(inv),
     }));
-  }, [invoices, shippingPayments]);
+  }, [invoices]);
 
   const overdueRows = useMemo(
     () =>
@@ -270,24 +263,6 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
     summary.totalRevenueJpy > 0
       ? Math.min(100, Math.round((summary.collectedCustomerJpy / summary.totalRevenueJpy) * 100))
       : 0;
-
-  const carrierRows = useMemo(
-    () =>
-      shippingPayments
-        .map((p) => ({
-          payment: p,
-          finance: computeShippingPaymentFinance(p),
-        }))
-        .sort((a, b) => {
-          const aDue = a.finance.outstandingJpy > 0 ? 0 : 1;
-          const bDue = b.finance.outstandingJpy > 0 ? 0 : 1;
-          if (aDue !== bDue) return aDue - bDue;
-          return (a.payment.paymentDeadline || '9999-12-31').localeCompare(
-            b.payment.paymentDeadline || '9999-12-31'
-          );
-        }),
-    [shippingPayments]
-  );
 
   const filteredShipmentRows = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -530,35 +505,43 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
           </div>
         </button>
 
-        {/* Card 4: Shipping Line Payables */}
+        {/* Card 4: Actual Costing Completion & Margin */}
         <button
           type="button"
-          onClick={() => setSubTab('carrier_due')}
-          className="text-left bg-white border border-slate-200 hover:border-sky-300 rounded-xl p-5 flex flex-col justify-between gap-3 transition-colors"
+          onClick={() => {
+            setSubTab('shipment_pl');
+            if (summary.missingCostCount > 0) setPlFilter('NO_COST');
+          }}
+          className={`text-left border rounded-xl p-5 flex flex-col justify-between gap-3 transition-colors ${
+            summary.missingCostCount > 0
+              ? 'bg-amber-50/40 border-amber-300 hover:border-amber-400'
+              : 'bg-white border-slate-200 hover:border-sky-300'
+          }`}
         >
           <div className="space-y-1.5 w-full">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-bold text-slate-800">{text.carrierDueTitle}</span>
-              <Anchor className="w-5 h-5 text-sky-700 shrink-0" />
+              <span className="text-sm font-bold text-slate-800">{text.costStatusTitle}</span>
+              <Calculator className="w-5 h-5 text-amber-700 shrink-0" />
             </div>
             <div className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900 tabular-nums">
-              ¥{summary.pendingShippingLineJpy.toLocaleString()}
+              {summary.costEnteredCount} / {summary.confirmedShipmentsCount}
             </div>
+            <div className="text-xs text-slate-600">{text.costEnteredSub}</div>
           </div>
 
           <div className="w-full pt-3 border-t border-slate-100 space-y-1 text-xs">
             <div className="flex items-center justify-between text-slate-600">
-              <span>{text.carrierPaidSub}:</span>
-              <strong className="font-mono tabular-nums text-slate-800">
-                ¥{summary.paidShippingLineJpy.toLocaleString()}
+              <span>Net Margin:</span>
+              <strong className="font-mono tabular-nums text-slate-900">
+                {summary.overallMarginPct}%
               </strong>
             </div>
-            {summary.urgentShippingLineCount > 0 ? (
-              <div className="text-rose-700 font-bold">
-                {summary.urgentShippingLineCount} carrier bill(s) due soon / overdue
+            {summary.missingCostCount > 0 ? (
+              <div className="text-amber-800 font-bold">
+                {summary.missingCostCount} shipment(s) missing cost
               </div>
             ) : (
-              <div className="text-emerald-700 font-medium">All carrier deadlines on track</div>
+              <div className="text-emerald-700 font-medium">All shipments costed</div>
             )}
           </div>
         </button>
@@ -632,21 +615,6 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
               <TrendingUp className="w-3.5 h-3.5" />
               <span>
                 {text.tabShipmentPL} ({invoices.length})
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSubTab('carrier_due')}
-              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
-                subTab === 'carrier_due'
-                  ? 'bg-slate-900 text-white'
-                  : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              <Anchor className="w-3.5 h-3.5" />
-              <span>
-                {text.tabCarrier} ({carrierRows.length})
               </span>
             </button>
           </div>
@@ -916,13 +884,15 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onEditCosting(invoice)}
-                          className="px-3 py-2 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg whitespace-nowrap shrink-0"
-                        >
-                          {pl.hasCostEntered ? 'Edit Cost' : text.fixCostBtn}
-                        </button>
+                        {canEditCosting && (
+                          <button
+                            type="button"
+                            onClick={() => onEditCosting(invoice)}
+                            className="px-3 py-2 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg whitespace-nowrap shrink-0"
+                          >
+                            {pl.hasCostEntered ? 'Edit Cost' : text.fixCostBtn}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onViewInvoice(invoice)}
@@ -938,80 +908,9 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
             </div>
           </div>
         )}
-
-        {/* SUB-TAB 4: SHIPPING LINE BILLS TO PAY */}
-        {subTab === 'carrier_due' && (
-          <div className="divide-y divide-slate-200">
-            {carrierRows.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                No shipping line bills recorded yet.
-              </div>
-            ) : (
-              carrierRows.map(({ payment, finance }) => (
-                <div
-                  key={payment.id}
-                  className={`p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-3 ${
-                    finance.outstandingJpy > 0 && finance.deadlineInfo.isUrgentRed
-                      ? 'bg-rose-50/40'
-                      : 'bg-white'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-bold text-slate-900">
-                        {payment.shippingLineName}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
-                          finance.displayStatus === 'Paid'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : finance.deadlineInfo.isUrgentRed
-                            ? 'bg-rose-600 text-white'
-                            : 'bg-amber-100 text-amber-900'
-                        }`}
-                      >
-                        {finance.displayStatus === 'Paid' ? 'Paid' : finance.deadlineInfo.badgeLabel}
-                      </span>
-                    </div>
-                    <div className="text-xs text-slate-600">
-                      Booking {payment.bookingNo || '—'} · B/L {payment.blNo || '—'} · Deadline:{' '}
-                      <strong className="font-mono">{payment.paymentDeadline || 'Not set'}</strong>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4 shrink-0">
-                    <div className="text-left md:text-right">
-                      <div className="text-xs text-slate-500 font-mono tabular-nums">
-                        Total: ¥{finance.payableJpy.toLocaleString()} · Paid: ¥
-                        {finance.paidJpy.toLocaleString()}
-                      </div>
-                      <div
-                        className={`text-base font-mono font-extrabold tabular-nums ${
-                          finance.outstandingJpy > 0 ? 'text-rose-700' : 'text-emerald-700'
-                        }`}
-                      >
-                        {finance.outstandingJpy > 0
-                          ? `Remaining: ¥${finance.outstandingJpy.toLocaleString()}`
-                          : 'Paid in Full'}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onNavigateTab('shippingPayments')}
-                      className="px-3 py-2 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap shrink-0"
-                    >
-                      Open
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
       </div>
 
-      {/* 4. QUICK SHORTCUTS BAR (Avoid hunting across 9 tabs) */}
+      {/* 4. QUICK SHORTCUTS BAR */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -1049,14 +948,6 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
           >
             <Wallet className="w-3.5 h-3.5" />
             <span>{text.customerPayPage}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('shippingPayments')}
-            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Anchor className="w-3.5 h-3.5" />
-            <span>{text.shippingPayPage}</span>
           </button>
         </div>
       </div>

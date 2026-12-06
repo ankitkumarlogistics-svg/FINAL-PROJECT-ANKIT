@@ -38,6 +38,7 @@ interface KycManagementProps {
   kycRecords: KycRecord[];
   companyProfile: CompanyProfile;
   customers: Customer[];
+  canExportExcel?: boolean;
   onSaveKycRecord: (record: KycRecord) => Promise<void>;
   onDeleteKycRecord: (recordId: string) => Promise<void>;
 }
@@ -57,6 +58,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
   kycRecords,
   companyProfile,
   customers,
+  canExportExcel = false,
   onSaveKycRecord,
   onDeleteKycRecord,
 }) => {
@@ -304,13 +306,18 @@ export const KycManagement: React.FC<KycManagementProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              onClick={() => exportDedicatedKycRecordsToExcel(filteredRecords)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-all shadow-md hover:shadow-lg active:scale-95"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              Excel Export (.xlsx)
-            </button>
+            {canExportExcel && (
+              <button
+                onClick={() => {
+                  if (!canExportExcel) return;
+                  exportDedicatedKycRecordsToExcel(filteredRecords);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-all shadow-md hover:shadow-lg active:scale-95"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                Excel Export (.xlsx)
+              </button>
+            )}
             <button
               onClick={handleOpenAdd}
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold transition-all shadow-lg hover:shadow-indigo-500/30 active:scale-95"

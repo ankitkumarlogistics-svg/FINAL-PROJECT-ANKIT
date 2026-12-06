@@ -19,7 +19,6 @@ import {
   MasterData,
   KycRecord,
   Quotation,
-  ShippingLinePayment,
 } from './types';
 import {
   getCompanyProfile,
@@ -30,8 +29,6 @@ import {
   saveInvoices,
   getQuotations,
   saveQuotations,
-  getShippingLinePayments,
-  saveShippingLinePayments,
   getUsers,
   saveUsers,
   getCurrentSession,
@@ -68,9 +65,6 @@ import {
   subscribeToCloudQuotations,
   saveQuotationToCloud,
   deleteQuotationFromCloud,
-  subscribeToCloudShippingLinePayments,
-  saveShippingLinePaymentToCloud,
-  deleteShippingLinePaymentFromCloud,
   subscribeToCloudCompanyProfile,
   saveCompanyProfileToCloud,
   subscribeToCloudUsers,
@@ -109,16 +103,16 @@ import {
 import {
   computeOverallProfitLossSummary,
   computeCustomerInvoiceFinance,
-  computeShippingPaymentFinance,
   matchByShipmentKeys,
-  formatContainerSummary,
 } from './utils/interconnection';
 import { exportAllRecordsToExcel } from './utils/excelExport';
 import { downloadElementAsPdf } from './utils/pdfExport';
 import { getStoredLanguage, setStoredLanguage, translations } from './utils/translations';
+import { canAccessTab, getEffectivePermissions, getFirstAllowedTab } from './utils/permissions';
 import { Header } from './components/Header';
 import { LoginPage } from './components/LoginPage';
 import { AdminTeamManagement } from './components/AdminTeamManagement';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { StatsOverview } from './components/StatsOverview';
 import { BookingList } from './components/BookingList';
 import { InvoiceList } from './components/InvoiceList';
@@ -132,7 +126,6 @@ import { InvoiceDocumentView } from './components/InvoiceDocumentView';
 import { QuotationDocumentView } from './components/QuotationDocumentView';
 import { QuotationManagement } from './components/QuotationManagement';
 import { CustomerPaymentManagement } from './components/CustomerPaymentManagement';
-import { ShippingLinePaymentManagement } from './components/ShippingLinePaymentManagement';
 import { CustomerManagement } from './components/CustomerManagement';
 import { KycManagement } from './components/KycManagement';
 import { MasterDataManager } from './components/MasterDataManager';
@@ -153,7 +146,6 @@ import {
   FileCheck2,
   Cloud,
   Wallet,
-  Anchor,
   AlertTriangle,
 } from 'lucide-react';
 
@@ -162,9 +154,6 @@ export default function App() {
   const [bookings, setBookings] = useState<BookingConfirmation[]>(getBookings);
   const [invoices, setInvoices] = useState<FreightInvoice[]>(getInvoices);
   const [quotations, setQuotations] = useState<Quotation[]>(getQuotations);
-  const [shippingLinePayments, setShippingLinePayments] = useState<ShippingLinePayment[]>(
-    getShippingLinePayments
-  );
   const [users, setUsers] = useState<AppUser[]>(getUsers);
   const [session, setSession] = useState<AuthSession>(getCurrentSession);
   const [language, setLanguage] = useState<Language>(getStoredLanguage);
@@ -199,20 +188,10 @@ export default function App() {
   );
   const [prefillBookingForInvoice, setPrefillBookingForInvoice] =
     useState<BookingConfirmation | null>(null);
-  const [prefillQuotationForInvoice, setPrefillQuotationForInvoice] =
-    useState<Quotation | null>(null);
 
-  // Cross-module quick-creation & editing states for Quotation & Shipping Line Payment
-  const [prefillBookingForQuote, setPrefillBookingForQuote] =
-    useState<BookingConfirmation | null>(null);
+  // Quotation modal state when opened from DocumentViewModal
   const [isQuoteExternalOpen, setIsQuoteExternalOpen] = useState(false);
   const [editingQuotationForTab, setEditingQuotationForTab] = useState<Quotation | null>(null);
-
-  const [prefillBookingForSlPay, setPrefillBookingForSlPay] =
-    useState<BookingConfirmation | null>(null);
-  const [prefillQuotationForSlPay, setPrefillQuotationForSlPay] =
-    useState<Quotation | null>(null);
-  const [isSlPayExternalOpen, setIsSlPayExternalOpen] = useState(false);
 
   const [isDocViewOpen, setIsDocViewOpen] = useState(false);
   const [docViewType, setDocViewType] = useState<'booking' | 'invoice' | 'quotation'>('booking');
@@ -221,6 +200,7 @@ export default function App() {
   const [viewingQuotation, setViewingQuotation] = useState<Quotation | null>(null);
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
 
   // KYC Print Modal State
   const [isKycModalOpen, setIsKycModalOpen] = useState(false);
@@ -234,6 +214,7 @@ export default function App() {
   const [teamReportFilterActive, setTeamReportFilterActive] = useState(false);
 
   const handleOpenTeamReport = (scoped?: FreightInvoice[], isFiltered = false) => {
+    if (!getEffectivePermissions(session.currentUser).viewProfitLoss) return;
     setTeamReportFilteredInvoices(scoped);
     setTeamReportFilterActive(isFiltered);
     setIsTeamReportOpen(true);
@@ -289,7 +270,6 @@ export default function App() {
     const unsubBookings = subscribeToCloudBookings(setBookings);
     const unsubInvoices = subscribeToCloudInvoices(setInvoices);
     const unsubQuotations = subscribeToCloudQuotations(setQuotations);
-    const unsubSlPayments = subscribeToCloudShippingLinePayments(setShippingLinePayments);
     const unsubCompany = subscribeToCloudCompanyProfile(setCompany);
     const unsubUsers = subscribeToCloudUsers(setUsers);
     const unsubCust = subscribeToCloudCustomers(setCustomers);
@@ -307,7 +287,6 @@ export default function App() {
       unsubBookings();
       unsubInvoices();
       unsubQuotations();
-      unsubSlPayments();
       unsubCompany();
       unsubUsers();
       unsubCust();
@@ -321,6 +300,15 @@ export default function App() {
       unsubKyc();
     };
   }, []);
+
+  // Automatically redirect if the current user does not have access to activeTab
+  useEffect(() => {
+    if (session.isAuthenticated && session.currentUser) {
+      if (!canAccessTab(session.currentUser, activeTab)) {
+        setActiveTab(getFirstAllowedTab(session.currentUser));
+      }
+    }
+  }, [session.isAuthenticated, session.currentUser, activeTab]);
 
   // --- Auth Handlers ---
   const handleLoginSuccess = (user: AppUser) => {
@@ -337,7 +325,31 @@ export default function App() {
     };
     setSession(newSession);
     saveCurrentSession(newSession);
-    setActiveTab('dashboard');
+    setActiveTab(getFirstAllowedTab(user));
+  };
+
+  const handleChangeOwnPassword = async (newPassword: string) => {
+    if (!session.currentUser) return;
+    const updatedUser: AppUser = {
+      ...session.currentUser,
+      password: newPassword,
+    };
+    const updatedUsers = users.map((u) => (u.id === updatedUser.id ? updatedUser : u));
+    setUsers(updatedUsers);
+    saveUsers(updatedUsers);
+    await saveUserToCloud(updatedUser).catch((err) => {
+      console.error(err);
+      setCloudSaveError('Failed to sync new password to cloud database.');
+    });
+
+    const updatedSession: AuthSession = {
+      ...session,
+      currentUser: updatedUser,
+    };
+    setSession(updatedSession);
+    saveCurrentSession(updatedSession);
+    setDownloadSuccessMessage('Password changed successfully!');
+    setTimeout(() => setDownloadSuccessMessage(null), 3000);
   };
 
   const handleLogout = () => {
@@ -487,7 +499,7 @@ export default function App() {
     saveBookings(updated);
     saveBookingToCloud(booking).catch(console.error);
 
-    // Cascade shared booking details across connected Quotations, Invoices & Shipping Line Payments
+    // Cascade shared booking details across connected Freight Invoices (Quotations remain standalone)
     const targetKeys = {
       id: booking.id,
       bookingNo: booking.bookingNumber,
@@ -495,52 +507,7 @@ export default function App() {
       blNo: booking.blNo,
     };
     const vesselVoy = `${booking.vessel} ${booking.voyage}`.trim();
-    const containerSummary = formatContainerSummary(booking);
     const now = new Date().toISOString();
-
-    let quotesChanged = false;
-    const syncedQuotes = quotations.map((q) => {
-      if (
-        matchByShipmentKeys(
-          {
-            bookingId: q.linkedBookingId,
-            bookingNo: q.bookingNo,
-            shipmentNo: q.shipmentNo,
-            blNo: q.blNo,
-          },
-          targetKeys
-        )
-      ) {
-        quotesChanged = true;
-        const patched: Quotation = {
-          ...q,
-          linkedBookingId: booking.id,
-          bookingNo: booking.bookingNumber,
-          shipmentNo: booking.shipmentNo || q.shipmentNo,
-          blNo: booking.blNo || q.blNo,
-          customerName: booking.customerCompany || q.customerName,
-          shippingCompany: booking.shippingCompany || q.shippingCompany,
-          vesselVoyage: vesselVoy || q.vesselVoyage,
-          portFrom: booking.pol || booking.por || q.portFrom,
-          portTo: booking.pod || q.portTo,
-          etd: booking.etd || q.etd,
-          eta: booking.eta || q.eta,
-          cyOpenDate: booking.cyCutOpen || booking.cyOpenDate || q.cyOpenDate,
-          cyCutDate: booking.cyCutDate || q.cyCutDate,
-          containerCount: booking.containerCount || q.containerCount,
-          containerSize: booking.containerSize || q.containerSize,
-          containerNumbers: booking.containerNumbers || q.containerNumbers,
-          updatedAt: now,
-        };
-        saveQuotationToCloud(patched).catch(console.error);
-        return patched;
-      }
-      return q;
-    });
-    if (quotesChanged) {
-      setQuotations(syncedQuotes);
-      saveQuotations(syncedQuotes);
-    }
 
     let invsChanged = false;
     const syncedInvs = invoices.map((inv) => {
@@ -583,46 +550,6 @@ export default function App() {
       setInvoices(syncedInvs);
       saveInvoices(syncedInvs);
     }
-
-    let slChanged = false;
-    const syncedSl = shippingLinePayments.map((p) => {
-      if (
-        matchByShipmentKeys(
-          {
-            bookingId: p.linkedBookingId,
-            bookingNo: p.bookingNo,
-            shipmentNo: p.shipmentNo,
-            blNo: p.blNo,
-          },
-          targetKeys
-        )
-      ) {
-        slChanged = true;
-        const patched: ShippingLinePayment = {
-          ...p,
-          linkedBookingId: booking.id,
-          bookingNo: booking.bookingNumber,
-          shipmentNo: booking.shipmentNo || p.shipmentNo,
-          blNo: booking.blNo || p.blNo,
-          customerName: booking.customerCompany || p.customerName,
-          shippingLineName: booking.shippingCompany || p.shippingLineName,
-          vesselVoyage: vesselVoy || p.vesselVoyage,
-          portFrom: booking.pol || booking.por || p.portFrom,
-          portTo: booking.pod || p.portTo,
-          containerCount: booking.containerCount || p.containerCount,
-          containerSize: booking.containerSize || p.containerSize,
-          containerDetails: containerSummary || p.containerDetails,
-          updatedAt: now,
-        };
-        saveShippingLinePaymentToCloud(patched).catch(console.error);
-        return patched;
-      }
-      return p;
-    });
-    if (slChanged) {
-      setShippingLinePayments(syncedSl);
-      saveShippingLinePayments(syncedSl);
-    }
   };
 
   const handleDeleteBooking = (id: string) => {
@@ -662,7 +589,7 @@ export default function App() {
     setIsBookingModalOpen(true);
   };
 
-  // --- Quotation CRUD & Cascade Handlers (NO auto-costing on quotation save) ---
+  // --- Standalone Quotation CRUD Handlers (Zero linkage to Bookings, Invoices, or Costing) ---
   const handleSaveQuotation = (quotation: Quotation) => {
     const exists = quotations.some((q) => q.id === quotation.id);
     const updated = exists
@@ -671,76 +598,6 @@ export default function App() {
     setQuotations(updated);
     saveQuotations(updated);
     saveQuotationToCloud(quotation).catch(console.error);
-
-    const now = new Date().toISOString();
-
-    // Propagate updated shipmentNo / blNo to linked booking & SL payments if changed
-    const qKeys = {
-      bookingId: quotation.linkedBookingId,
-      bookingNo: quotation.bookingNo,
-      shipmentNo: quotation.shipmentNo,
-      blNo: quotation.blNo,
-    };
-
-    if (quotation.shipmentNo || quotation.blNo) {
-      let bkChanged = false;
-      const syncedBk = bookings.map((b) => {
-        if (
-          matchByShipmentKeys(
-            { id: b.id, bookingNo: b.bookingNumber, shipmentNo: b.shipmentNo, blNo: b.blNo },
-            qKeys
-          )
-        ) {
-          bkChanged = true;
-          const patched: BookingConfirmation = {
-            ...b,
-            shipmentNo: quotation.shipmentNo || b.shipmentNo,
-            blNo: quotation.blNo || b.blNo,
-            updatedAt: now,
-          };
-          saveBookingToCloud(patched).catch(console.error);
-          return patched;
-        }
-        return b;
-      });
-      if (bkChanged) {
-        setBookings(syncedBk);
-        saveBookings(syncedBk);
-      }
-
-      let slChanged = false;
-      const syncedSl = shippingLinePayments.map((p) => {
-        if (
-          p.linkedQuotationId === quotation.id ||
-          matchByShipmentKeys(
-            {
-              bookingId: p.linkedBookingId,
-              bookingNo: p.bookingNo,
-              shipmentNo: p.shipmentNo,
-              blNo: p.blNo,
-            },
-            qKeys
-          )
-        ) {
-          slChanged = true;
-          const patched: ShippingLinePayment = {
-            ...p,
-            linkedQuotationId: quotation.id,
-            shipmentNo: quotation.shipmentNo || p.shipmentNo,
-            blNo: quotation.blNo || p.blNo,
-            customerName: quotation.customerName || p.customerName,
-            updatedAt: now,
-          };
-          saveShippingLinePaymentToCloud(patched).catch(console.error);
-          return patched;
-        }
-        return p;
-      });
-      if (slChanged) {
-        setShippingLinePayments(syncedSl);
-        saveShippingLinePayments(syncedSl);
-      }
-    }
   };
 
   const handleDeleteQuotation = (id: string) => {
@@ -756,134 +613,6 @@ export default function App() {
     setViewingInvoice(null);
     setDocViewType('quotation');
     setIsDocViewOpen(true);
-  };
-
-  const handleCreateQuotationFromBooking = (booking: BookingConfirmation) => {
-    setEditingQuotationForTab(null);
-    setPrefillBookingForQuote(booking);
-    setIsQuoteExternalOpen(true);
-    setActiveTab('quotations');
-  };
-
-  const handleConvertQuotationToInvoice = (quotation: Quotation) => {
-    setEditingInvoice(null);
-    setInvoiceModalFocusSection('billing');
-    setPrefillBookingForInvoice(null);
-    setPrefillQuotationForInvoice(quotation);
-    setIsInvoiceModalOpen(true);
-  };
-
-  // --- Shipping Line Payment CRUD & Cascade Handlers ---
-  const handleSaveShippingPayment = (payment: ShippingLinePayment) => {
-    const fin = computeShippingPaymentFinance(payment);
-    const normalized: ShippingLinePayment = {
-      ...payment,
-      payableAmountJpy: fin.payableJpy,
-      amountPaidJpy: fin.paidJpy,
-      outstandingAmountJpy: fin.outstandingJpy,
-      status: fin.storageStatus,
-    };
-
-    const exists = shippingLinePayments.some((p) => p.id === normalized.id);
-    const updated = exists
-      ? shippingLinePayments.map((p) => (p.id === normalized.id ? normalized : p))
-      : [normalized, ...shippingLinePayments];
-    setShippingLinePayments(updated);
-    saveShippingLinePayments(updated);
-    saveShippingLinePaymentToCloud(normalized).catch(console.error);
-
-    // Cascade BL/Shipment ref back to booking if edited
-    if (normalized.blNo || normalized.shipmentNo) {
-      const pKeys = {
-        bookingId: normalized.linkedBookingId,
-        bookingNo: normalized.bookingNo,
-        shipmentNo: normalized.shipmentNo,
-        blNo: normalized.blNo,
-      };
-      let bkChanged = false;
-      const syncedBk = bookings.map((b) => {
-        if (
-          matchByShipmentKeys(
-            { id: b.id, bookingNo: b.bookingNumber, shipmentNo: b.shipmentNo, blNo: b.blNo },
-            pKeys
-          )
-        ) {
-          if (
-            (normalized.blNo && b.blNo !== normalized.blNo) ||
-            (normalized.shipmentNo && b.shipmentNo !== normalized.shipmentNo)
-          ) {
-            bkChanged = true;
-            const patched: BookingConfirmation = {
-              ...b,
-              blNo: normalized.blNo || b.blNo,
-              shipmentNo: normalized.shipmentNo || b.shipmentNo,
-              updatedAt: new Date().toISOString(),
-            };
-            saveBookingToCloud(patched).catch(console.error);
-            return patched;
-          }
-        }
-        return b;
-      });
-      if (bkChanged) {
-        setBookings(syncedBk);
-        saveBookings(syncedBk);
-      }
-    }
-
-    // Keep FreightInvoice P&L synced via Booking Number when linked SL payment changes (single entry)
-    const pBk = (normalized.bookingNo || '').trim().toUpperCase();
-    if (pBk) {
-      let invPlChanged = false;
-      const now = new Date().toISOString();
-      const syncedInvoices = invoices.map((inv) => {
-        const iBk = (inv.bookingNo || '').trim().toUpperCase();
-        const matchesBk = iBk === pBk || inv.linkedShippingPaymentId === normalized.id;
-        const onlyAutoSlImported =
-          !inv.actualCostItems ||
-          inv.actualCostItems.length === 0 ||
-          inv.actualCostItems.every((ci) => ci.id.startsWith('aci-sl-'));
-        if (matchesBk && (!inv.actualCostUpdatedAt || (inv.linkedShippingPaymentId === normalized.id && onlyAutoSlImported))) {
-          invPlChanged = true;
-          const totalSlForBk = updated
-            .filter((s) => (s.bookingNo || '').trim().toUpperCase() === pBk)
-            .reduce((sum, s) => sum + Math.max(0, Math.round(s.payableAmountJpy || 0)), 0);
-          const net = Math.round(inv.grandTotalJpy || 0) - totalSlForBk;
-          const margin =
-            inv.grandTotalJpy > 0 ? Math.round((net / inv.grandTotalJpy) * 1000) / 10 : 0;
-          const patched: FreightInvoice = {
-            ...inv,
-            linkedShippingPaymentId: normalized.id,
-            actualShippingCostJpy: totalSlForBk,
-            netProfitLossJpy: net,
-            profitMarginPct: margin,
-            actualCostUpdatedAt: now,
-            updatedAt: now,
-          };
-          saveInvoiceToCloud(patched).catch(console.error);
-          return patched;
-        }
-        return inv;
-      });
-      if (invPlChanged) {
-        setInvoices(syncedInvoices);
-        saveInvoices(syncedInvoices);
-      }
-    }
-  };
-
-  const handleDeleteShippingPayment = (id: string) => {
-    const updated = shippingLinePayments.filter((p) => p.id !== id);
-    setShippingLinePayments(updated);
-    saveShippingLinePayments(updated);
-    deleteShippingLinePaymentFromCloud(id).catch(console.error);
-  };
-
-  const handleCreateShippingPaymentFromBooking = (booking: BookingConfirmation) => {
-    setPrefillBookingForSlPay(booking);
-    setPrefillQuotationForSlPay(null);
-    setIsSlPayExternalOpen(true);
-    setActiveTab('shippingPayments');
   };
 
   // --- Invoice CRUD Handlers + Cascade Linking ---
@@ -918,7 +647,7 @@ export default function App() {
         );
       });
 
-    // Mark linked quotation as CONVERTED & sync BL/Shipment numbers across connected modules
+    // Sync BL/Shipment numbers back to linked Booking (Quotations remain completely standalone)
     const now = new Date().toISOString();
     const invKeys = {
       bookingId: normalized.linkedBookingId,
@@ -926,52 +655,6 @@ export default function App() {
       shipmentNo: normalized.shipmentNo,
       blNo: normalized.blNo,
     };
-
-    let qChanged = false;
-    const syncedQuotes = quotations.map((q) => {
-      const isLinkedQuote =
-        q.id === normalized.linkedQuotationId ||
-        matchByShipmentKeys(
-          {
-            bookingId: q.linkedBookingId,
-            bookingNo: q.bookingNo,
-            shipmentNo: q.shipmentNo,
-            blNo: q.blNo,
-          },
-          invKeys
-        );
-      if (isLinkedQuote) {
-        qChanged = true;
-        const alreadyConverted = q.status === 'CONVERTED' && q.linkedInvoiceNo === normalized.invoiceNo;
-        const patched: Quotation = {
-          ...q,
-          status: 'CONVERTED',
-          linkedInvoiceId: normalized.id,
-          linkedInvoiceNo: normalized.invoiceNo,
-          blNo: normalized.blNo || q.blNo,
-          shipmentNo: normalized.shipmentNo || q.shipmentNo,
-          statusHistory: alreadyConverted
-            ? q.statusHistory
-            : [
-                ...(q.statusHistory || []),
-                {
-                  id: `qh-${Date.now()}`,
-                  status: 'CONVERTED',
-                  date: now.slice(0, 10),
-                  note: `Converted to Invoice #${normalized.invoiceNo}`,
-                },
-              ],
-          updatedAt: now,
-        };
-        saveQuotationToCloud(patched).catch(console.error);
-        return patched;
-      }
-      return q;
-    });
-    if (qChanged) {
-      setQuotations(syncedQuotes);
-      saveQuotations(syncedQuotes);
-    }
 
     if (normalized.blNo || normalized.shipmentNo) {
       let bkChanged = false;
@@ -1072,7 +755,6 @@ export default function App() {
     setEditingInvoice(invoice);
     setInvoiceModalFocusSection('billing');
     setPrefillBookingForInvoice(null);
-    setPrefillQuotationForInvoice(null);
     setIsInvoiceModalOpen(true);
   };
 
@@ -1080,14 +762,12 @@ export default function App() {
     setEditingInvoice(invoice);
     setInvoiceModalFocusSection('costing');
     setPrefillBookingForInvoice(null);
-    setPrefillQuotationForInvoice(null);
     setIsInvoiceModalOpen(true);
   };
 
   const handleConvertToInvoice = (booking: BookingConfirmation) => {
     setEditingInvoice(null);
     setInvoiceModalFocusSection('billing');
-    setPrefillQuotationForInvoice(null);
     setPrefillBookingForInvoice(booking);
     setIsInvoiceModalOpen(true);
   };
@@ -1202,7 +882,6 @@ export default function App() {
     setBookings(getBookings());
     setInvoices(getInvoices());
     setQuotations(getQuotations());
-    setShippingLinePayments(getShippingLinePayments());
     setCustomers(getCustomers());
     setKycRecords(getKycRecords());
     setStocks(getStocks());
@@ -1213,7 +892,8 @@ export default function App() {
   };
 
   const handleExportAllExcel = () => {
-    exportAllRecordsToExcel(bookings, invoices, quotations, shippingLinePayments);
+    if (!getEffectivePermissions(session.currentUser).canExportExcel) return;
+    exportAllRecordsToExcel(bookings, invoices, quotations);
   };
 
   if (!session.isAuthenticated || !session.currentUser) {
@@ -1229,11 +909,8 @@ export default function App() {
   }
 
   const isAdmin = session.currentUser.role === 'ADMIN';
-  const plSummary = computeOverallProfitLossSummary(
-    quotations,
-    invoices,
-    shippingLinePayments
-  );
+  const effectivePerms = getEffectivePermissions(session.currentUser);
+  const plSummary = computeOverallProfitLossSummary(quotations, invoices);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
@@ -1245,9 +922,9 @@ export default function App() {
         language={language}
         cloudStatus={cloudStatus}
         urgentCustomerCount={plSummary.urgentCustomerCount}
-        urgentShippingLineCount={plSummary.urgentShippingLineCount}
         onToggleLanguage={handleToggleLanguage}
-        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSettings={() => isAdmin && setIsSettingsOpen(true)}
+        onOpenChangePassword={() => setIsChangePasswordOpen(true)}
         onExportAllExcel={handleExportAllExcel}
         onLogout={handleLogout}
       />
@@ -1280,99 +957,101 @@ export default function App() {
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-24 sm:pb-8">
-        {/* Navigation Tabs for Mobile (Horizontally Scrollable) */}
+        {/* Navigation Tabs for Mobile (Horizontally Scrollable & Permission-Filtered) */}
         <div className="flex lg:hidden items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1.5 mb-4 overflow-x-auto shadow-xs scrollbar-none">
-          <button
-            type="button"
-            onClick={() => setActiveTab('dashboard')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'dashboard' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Overview
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('bookings')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'bookings' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Bookings ({bookings.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('quotations')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'quotations' ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Quotations ({quotations.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('invoices')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'invoices' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Invoices ({invoices.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('customerPayments')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1 ${
-              activeTab === 'customerPayments' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <span>Cust. Pay</span>
-            {plSummary.urgentCustomerCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
-                {plSummary.urgentCustomerCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('shippingPayments')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1 ${
-              activeTab === 'shippingPayments' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <span>SL Pay</span>
-            {plSummary.urgentShippingLineCount > 0 && (
-              <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
-                {plSummary.urgentShippingLineCount}
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('customers')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'customers' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Customers ({customers.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('kyc')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'kyc' ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            KYC ({kycRecords.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('masters')}
-            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'masters' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            Masters
-          </button>
+          {canAccessTab(session.currentUser, 'dashboard') && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('dashboard')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                activeTab === 'dashboard' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Overview
+            </button>
+          )}
+          {canAccessTab(session.currentUser, 'bookings') && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('bookings')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                activeTab === 'bookings' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Bookings ({bookings.length})
+            </button>
+          )}
+          {canAccessTab(session.currentUser, 'quotations') && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('quotations')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                activeTab === 'quotations' ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Quotations ({quotations.length})
+            </button>
+          )}
+          {canAccessTab(session.currentUser, 'invoices') && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('invoices')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                activeTab === 'invoices' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Invoices ({invoices.length})
+            </button>
+          )}
+          {canAccessTab(session.currentUser, 'customerPayments') && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('customerPayments')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1 ${
+                activeTab === 'customerPayments' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              <span>Cust. Pay</span>
+              {plSummary.urgentCustomerCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
+                  {plSummary.urgentCustomerCount}
+                </span>
+              )}
+            </button>
+          )}
+          {canAccessTab(session.currentUser, 'customers') && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('customers')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                activeTab === 'customers' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Customers ({customers.length})
+            </button>
+          )}
+          {canAccessTab(session.currentUser, 'kyc') && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('kyc')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                activeTab === 'kyc' ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              KYC ({kycRecords.length})
+            </button>
+          )}
+          {canAccessTab(session.currentUser, 'masters') && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('masters')}
+              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
+                activeTab === 'masters' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Masters
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -1387,45 +1066,47 @@ export default function App() {
         </div>
 
         {/* VIEW: OVERVIEW DASHBOARD */}
-        {activeTab === 'dashboard' && (
+        {activeTab === 'dashboard' && canAccessTab(session.currentUser, 'dashboard') && (
           <div className="space-y-4 sm:space-y-6">
-            {/* Simple View vs Full Office View Switcher */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5">
-              <span className="text-xs font-semibold text-slate-600">
-                Choose Display Mode:
-              </span>
-              <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => handleSetDashboardViewMode('easy')}
-                  className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    dashboardViewMode === 'easy'
-                      ? 'bg-sky-700 text-white shadow-xs'
-                      : 'text-slate-700 hover:text-slate-900'
-                  }`}
-                >
-                  Easy Owner View (Simple)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSetDashboardViewMode('full')}
-                  className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    dashboardViewMode === 'full'
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'text-slate-700 hover:text-slate-900'
-                  }`}
-                >
-                  Full Operations View
-                </button>
+            {/* Simple View vs Full Office View Switcher (Only when P&L view right is granted) */}
+            {effectivePerms.viewProfitLoss && (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5">
+                <span className="text-xs font-semibold text-slate-600">
+                  Choose Display Mode:
+                </span>
+                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => handleSetDashboardViewMode('easy')}
+                    className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      dashboardViewMode === 'easy'
+                        ? 'bg-sky-700 text-white shadow-xs'
+                        : 'text-slate-700 hover:text-slate-900'
+                    }`}
+                  >
+                    Easy Owner View (Simple)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSetDashboardViewMode('full')}
+                    className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      dashboardViewMode === 'full'
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-700 hover:text-slate-900'
+                    }`}
+                  >
+                    Full Operations View
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
-            {dashboardViewMode === 'easy' ? (
+            {effectivePerms.viewProfitLoss && dashboardViewMode === 'easy' ? (
               <OwnerSimpleDashboard
                 bookings={bookings}
                 invoices={invoices}
                 quotations={quotations}
-                shippingPayments={shippingLinePayments}
+                canEditCosting={effectivePerms.editInvoiceCosting}
                 onSaveInvoice={handleSaveInvoice}
                 onEditCosting={handleEditInvoiceCosting}
                 onViewInvoice={handleViewInvoice}
@@ -1438,27 +1119,30 @@ export default function App() {
                   setEditingInvoice(null);
                   setInvoiceModalFocusSection('billing');
                   setPrefillBookingForInvoice(null);
-                  setPrefillQuotationForInvoice(null);
                   setIsInvoiceModalOpen(true);
                 }}
                 onNavigateTab={(tab) => setActiveTab(tab)}
               />
             ) : (
               <>
-            {/* Hero Banner (Neutral Operations Title — Company Name kept strictly on official Documents) */}
+            {/* Hero Banner */}
             <div className="bg-gradient-to-r from-slate-900 via-sky-950 to-slate-900 text-white rounded-2xl p-4 sm:p-7 shadow-sm border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 sm:gap-6">
               <div className="space-y-1 sm:space-y-1.5 max-w-2xl w-full">
                 <div className="flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold tracking-wider text-sky-400 uppercase">
                   <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400" />
                   <span className="truncate">
-                    Interconnected Freight Operations &amp; Financial Control
+                    Freight Operations {effectivePerms.viewProfitLoss ? '& Financial Control' : 'Workspace'}
                   </span>
                 </div>
                 <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-                  Operations, Profit/Loss &amp; Payment Console
+                  {effectivePerms.viewProfitLoss
+                    ? 'Operations, Profit/Loss & Payment Console'
+                    : 'Freight Operations Overview'}
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-300">
-                  Manage Bookings, Quotations, Freight Invoices (with integrated Costing &amp; P/L), Customer Receivables, and Shipping Line Deadlines in one linked workflow.
+                  {effectivePerms.viewProfitLoss
+                    ? 'Manage Bookings, Standalone Quotations, Freight Invoices (with Multi-Currency Costing & P/L), and Customer Receivables.'
+                    : 'Manage Shipping Bookings, Freight Quotations, Invoices, and Customer Operations assigned to your account.'}
                 </p>
 
                 {/* Cloud Firestore Live Status Indicator */}
@@ -1476,109 +1160,97 @@ export default function App() {
 
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingBooking(null);
-                    setIsBookingModalOpen(true);
-                  }}
-                  className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>New Booking</span>
-                </button>
+                {canAccessTab(session.currentUser, 'bookings') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingBooking(null);
+                      setIsBookingModalOpen(true);
+                    }}
+                    className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>New Booking</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('quotations')}
-                  className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <FileText className="w-4 h-4" />
-                  <span>Quotations</span>
-                </button>
+                {canAccessTab(session.currentUser, 'quotations') && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('quotations')}
+                    className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <FileText className="w-4 h-4" />
+                    <span>Quotations</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('invoices')}
-                  className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Receipt className="w-4 h-4" />
-                  <span>Invoices &amp; P/L</span>
-                </button>
+                {canAccessTab(session.currentUser, 'invoices') && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('invoices')}
+                    className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Receipt className="w-4 h-4" />
+                    <span>{effectivePerms.viewProfitLoss ? 'Invoices & P/L' : 'Invoices'}</span>
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('customerPayments')}
-                  className="px-3 sm:px-3.5 py-2 text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Wallet className="w-4 h-4 text-sky-700" />
-                  <span>Customer Pay</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('shippingPayments')}
-                  className="px-3 sm:px-3.5 py-2 text-xs font-bold text-slate-900 bg-amber-300 hover:bg-amber-200 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <Anchor className="w-4 h-4 text-slate-900" />
-                  <span>SL Payables</span>
-                </button>
+                {canAccessTab(session.currentUser, 'customerPayments') && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('customerPayments')}
+                    className="px-3 sm:px-3.5 py-2 text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Wallet className="w-4 h-4 text-sky-700" />
+                    <span>Customer Pay</span>
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Urgent Payment Deadlines Strip */}
-            {(plSummary.urgentCustomerCount > 0 || plSummary.urgentShippingLineCount > 0) && (
+            {canAccessTab(session.currentUser, 'customerPayments') && plSummary.urgentCustomerCount > 0 && (
               <div className="bg-rose-50 border-2 border-rose-400 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 text-rose-900">
                   <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
                   <div className="text-xs sm:text-sm font-bold">
                     URGENT PAYMENT DEADLINES:
                     <span className="font-semibold ml-1.5">
-                      {plSummary.urgentCustomerCount} customer invoice(s) &amp;{' '}
-                      {plSummary.urgentShippingLineCount} shipping line payable(s) are overdue or due within 5 days.
+                      {plSummary.urgentCustomerCount} customer invoice(s) are overdue or due within 5 days.
                     </span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {plSummary.urgentCustomerCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('customerPayments')}
-                      className="px-3 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
-                    >
-                      View Customer Due
-                    </button>
-                  )}
-                  {plSummary.urgentShippingLineCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('shippingPayments')}
-                      className="px-3 py-1.5 text-xs font-bold bg-rose-800 hover:bg-rose-900 text-white rounded-lg"
-                    >
-                      View SL Due
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('customerPayments')}
+                    className="px-3 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
+                  >
+                    View Customer Due
+                  </button>
                 </div>
               </div>
             )}
 
-            {/* Metric KPI cards */}
-            <StatsOverview
-              bookings={bookings}
-              invoices={invoices}
-              quotations={quotations}
-              shippingPayments={shippingLinePayments}
-              onSelectBookingsTab={() => setActiveTab('bookings')}
-              onSelectQuotationsTab={() => setActiveTab('quotations')}
-              onSelectInvoicesTab={() => setActiveTab('invoices')}
-              onSelectCustomerPaymentsTab={() => setActiveTab('customerPayments')}
-              onSelectShippingPaymentsTab={() => setActiveTab('shippingPayments')}
-              onOpenTeamReport={() => handleOpenTeamReport()}
-            />
+            {/* Metric KPI cards (Only shown when Profit & Loss permission is granted) */}
+            {effectivePerms.viewProfitLoss && (
+              <StatsOverview
+                bookings={bookings}
+                invoices={invoices}
+                quotations={quotations}
+                onSelectBookingsTab={() => setActiveTab('bookings')}
+                onSelectQuotationsTab={() => setActiveTab('quotations')}
+                onSelectInvoicesTab={() => setActiveTab('invoices')}
+                onSelectCustomerPaymentsTab={() => setActiveTab('customerPayments')}
+                onOpenTeamReport={() => handleOpenTeamReport()}
+              />
+            )}
 
             {/* Split Grid: Recent Bookings & Invoices with Direct PDF Download */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* Recent Bookings Box */}
+              {canAccessTab(session.currentUser, 'bookings') && (
               <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between pb-3 border-b border-slate-200">
@@ -1663,8 +1335,10 @@ export default function App() {
                   </button>
                 </div>
               </div>
+              )}
 
               {/* Recent Invoices Box */}
+              {canAccessTab(session.currentUser, 'invoices') && (
               <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between pb-3 border-b border-slate-200">
@@ -1750,6 +1424,7 @@ export default function App() {
                   </button>
                 </div>
               </div>
+              )}
             </div>
               </>
             )}
@@ -1757,27 +1432,29 @@ export default function App() {
         )}
 
         {/* VIEW: CUSTOMERS */}
-        {activeTab === 'customers' && (
+        {activeTab === 'customers' && canAccessTab(session.currentUser, 'customers') && (
           <CustomerManagement
             customers={customers}
+            canExportExcel={effectivePerms.canExportExcel}
             onSaveCustomer={handleSaveCustomer}
             onDeleteCustomer={handleDeleteCustomer}
           />
         )}
 
         {/* VIEW: DEDICATED KYC MODULE */}
-        {activeTab === 'kyc' && (
+        {activeTab === 'kyc' && canAccessTab(session.currentUser, 'kyc') && (
           <KycManagement
             kycRecords={kycRecords}
             companyProfile={company}
             customers={customers}
+            canExportExcel={effectivePerms.canExportExcel}
             onSaveKycRecord={handleSaveKycRecord}
             onDeleteKycRecord={handleDeleteKycRecord}
           />
         )}
 
         {/* VIEW: BOOKINGS */}
-        {activeTab === 'bookings' && (
+        {activeTab === 'bookings' && canAccessTab(session.currentUser, 'bookings') && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -1805,13 +1482,12 @@ export default function App() {
               bookings={bookings}
               invoices={invoices}
               language={language}
+              canExportExcel={effectivePerms.canExportExcel}
               onView={handleViewBooking}
               onEdit={handleEditBooking}
               onDelete={handleDeleteBooking}
               onDuplicate={handleDuplicateBooking}
               onConvertToInvoice={handleConvertToInvoice}
-              onCreateQuotation={handleCreateQuotationFromBooking}
-              onCreateShippingPayment={handleCreateShippingPaymentFromBooking}
               onDownloadPdf={handleDirectDownloadBooking}
               onSendCustomer={handleSendBooking}
               onPrintKyc={handleOpenKycModal}
@@ -1823,30 +1499,26 @@ export default function App() {
           </div>
         )}
 
-        {/* VIEW: FREIGHT QUOTATIONS */}
-        {activeTab === 'quotations' && (
+        {/* VIEW: STANDALONE FREIGHT QUOTATIONS */}
+        {activeTab === 'quotations' && canAccessTab(session.currentUser, 'quotations') && (
           <QuotationManagement
             quotations={quotations}
-            bookings={bookings}
-            customers={customers}
+            canExportExcel={effectivePerms.canExportExcel}
             onSaveQuotation={handleSaveQuotation}
             onDeleteQuotation={handleDeleteQuotation}
             onViewQuotation={handleViewQuotation}
             onDownloadQuotationPdf={handleDirectDownloadQuotation}
-            onConvertQuotationToInvoice={handleConvertQuotationToInvoice}
-            prefillBooking={prefillBookingForQuote}
             isModalRequestedExternally={isQuoteExternalOpen}
             externalEditingQuotation={editingQuotationForTab}
             onClearExternalModal={() => {
               setIsQuoteExternalOpen(false);
-              setPrefillBookingForQuote(null);
               setEditingQuotationForTab(null);
             }}
           />
         )}
 
-        {/* VIEW: INVOICES TAB (With Integrated Selling, Actual Shipping Line Cost & P/L) */}
-        {activeTab === 'invoices' && (
+        {/* VIEW: INVOICES TAB (With Integrated Selling, Multi-Currency Actual Costing & P/L) */}
+        {activeTab === 'invoices' && canAccessTab(session.currentUser, 'invoices') && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
@@ -1859,7 +1531,6 @@ export default function App() {
                   setEditingInvoice(null);
                   setInvoiceModalFocusSection('billing');
                   setPrefillBookingForInvoice(null);
-                  setPrefillQuotationForInvoice(null);
                   setIsInvoiceModalOpen(true);
                 }}
                 className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-xs"
@@ -1872,8 +1543,10 @@ export default function App() {
             <InvoiceList
               invoices={invoices}
               bookings={bookings}
-              shippingPayments={shippingLinePayments}
               language={language}
+              canExportExcel={effectivePerms.canExportExcel}
+              canViewProfitLoss={effectivePerms.viewProfitLoss}
+              canEditCosting={effectivePerms.editInvoiceCosting}
               onView={handleViewInvoice}
               onEdit={handleEditInvoice}
               onEditCosting={handleEditInvoiceCosting}
@@ -1882,14 +1555,15 @@ export default function App() {
               onToggleStatus={handleToggleInvoiceStatus}
               onDownloadPdf={handleDirectDownloadInvoice}
               onSendCustomer={handleSendInvoice}
-              onOpenTeamReport={(scoped, isFiltered) =>
-                handleOpenTeamReport(scoped, isFiltered)
+              onOpenTeamReport={
+                effectivePerms.viewProfitLoss
+                  ? (scoped, isFiltered) => handleOpenTeamReport(scoped, isFiltered)
+                  : undefined
               }
               onCreateNew={() => {
                 setEditingInvoice(null);
                 setInvoiceModalFocusSection('billing');
                 setPrefillBookingForInvoice(null);
-                setPrefillQuotationForInvoice(null);
                 setIsInvoiceModalOpen(true);
               }}
             />
@@ -1897,39 +1571,22 @@ export default function App() {
         )}
 
         {/* VIEW: CUSTOMER PAYMENTS & DEADLINES */}
-        {activeTab === 'customerPayments' && (
+        {activeTab === 'customerPayments' && canAccessTab(session.currentUser, 'customerPayments') && (
           <CustomerPaymentManagement
             invoices={invoices}
             onSaveInvoice={handleSaveInvoice}
             onViewInvoiceDocument={handleViewInvoice}
-            onOpenTeamReport={() => handleOpenTeamReport()}
-          />
-        )}
-
-        {/* VIEW: SHIPPING LINE PAYMENT MANAGEMENT */}
-        {activeTab === 'shippingPayments' && (
-          <ShippingLinePaymentManagement
-            payments={shippingLinePayments}
-            bookings={bookings}
-            quotations={quotations}
-            shippingLines={masters.shippingCompanies}
-            onSavePayment={handleSaveShippingPayment}
-            onDeletePayment={handleDeleteShippingPayment}
-            prefillFromBooking={prefillBookingForSlPay}
-            prefillFromQuotation={prefillQuotationForSlPay}
-            isModalRequestedExternally={isSlPayExternalOpen}
-            onClearExternalModal={() => {
-              setIsSlPayExternalOpen(false);
-              setPrefillBookingForSlPay(null);
-              setPrefillQuotationForSlPay(null);
-            }}
+            onOpenTeamReport={
+              effectivePerms.viewProfitLoss ? () => handleOpenTeamReport() : undefined
+            }
           />
         )}
 
         {/* VIEW: MASTER DATA */}
-        {activeTab === 'masters' && (
+        {activeTab === 'masters' && canAccessTab(session.currentUser, 'masters') && (
           <MasterDataManager
             masters={masters}
+            canExportExcel={effectivePerms.canExportExcel}
             onSaveMasters={handleSaveMasters}
           />
         )}
@@ -1940,9 +1597,11 @@ export default function App() {
             users={users}
             currentUser={session.currentUser}
             language={language}
+            canExportExcel={effectivePerms.canExportExcel}
             onAddUser={handleAddUser}
             onUpdateUser={handleUpdateUser}
             onDeleteUser={handleDeleteUser}
+            onOpenChangePassword={() => setIsChangePasswordOpen(true)}
           />
         )}
       </main>
@@ -1953,18 +1612,20 @@ export default function App() {
           <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
             <span className="font-semibold text-slate-700">Freight Operations &amp; Accounting Suite</span>
             <span>·</span>
-            <span className="text-slate-500">Linked Booking, Quotation, P&amp;L &amp; Settlement Workspace</span>
+            <span className="text-slate-500">Standalone Quotations, Bookings, Freight Invoices &amp; Customer Payments</span>
           </div>
 
           <div className="flex items-center gap-4 sm:gap-6 flex-wrap justify-center">
-            <button
-              type="button"
-              onClick={handleExportAllExcel}
-              className="hover:text-slate-900 transition-colors flex items-center gap-1 font-semibold text-emerald-800"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              Download All Records (.xlsx)
-            </button>
+            {effectivePerms.canExportExcel && (
+              <button
+                type="button"
+                onClick={handleExportAllExcel}
+                className="hover:text-slate-900 transition-colors flex items-center gap-1 font-semibold text-emerald-800"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                Download All Records (.xlsx)
+              </button>
+            )}
             {isAdmin && (
               <button
                 type="button"
@@ -2010,17 +1671,15 @@ export default function App() {
           setEditingInvoice(null);
           setInvoiceModalFocusSection('billing');
           setPrefillBookingForInvoice(null);
-          setPrefillQuotationForInvoice(null);
         }}
         onSave={handleSaveInvoice}
         initialData={editingInvoice}
         availableBookings={bookings}
-        availableQuotations={quotations}
-        availableShippingPayments={shippingLinePayments}
         customers={customers}
         prefillFromBooking={prefillBookingForInvoice}
-        prefillFromQuotation={prefillQuotationForInvoice}
         initialFocusSection={invoiceModalFocusSection}
+        canViewProfitLoss={effectivePerms.viewProfitLoss}
+        canEditCosting={effectivePerms.editInvoiceCosting}
       />
 
       {/* 3. Document View & PDF Generator Modal */}
@@ -2037,6 +1696,7 @@ export default function App() {
         invoice={viewingInvoice}
         quotation={viewingQuotation}
         company={company}
+        canExportExcel={effectivePerms.canExportExcel}
         onEdit={() => {
           if (docViewType === 'booking' && viewingBooking) {
             handleEditBooking(viewingBooking);
@@ -2049,7 +1709,6 @@ export default function App() {
           }
         }}
         onConvertToInvoice={(b) => handleConvertToInvoice(b)}
-        onConvertQuotationToInvoice={(q) => handleConvertQuotationToInvoice(q)}
         onOpenSendModal={() => {
           if (docViewType === 'booking' && viewingBooking) {
             handleSendBooking(viewingBooking);
@@ -2061,14 +1720,16 @@ export default function App() {
         }}
       />
 
-      {/* 4. Company Profile & Settings Modal */}
-      <CompanyProfileModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        profile={company}
-        onSave={handleSaveCompany}
-        onResetData={handleResetData}
-      />
+      {/* 4. Company Profile & Settings Modal (Admin Only) */}
+      {isAdmin && (
+        <CompanyProfileModal
+          isOpen={isSettingsOpen}
+          onClose={() => setIsSettingsOpen(false)}
+          profile={company}
+          onSave={handleSaveCompany}
+          onResetData={handleResetData}
+        />
+      )}
 
       {/* 5. KYC Print Modal */}
       <KycPrintModal
@@ -2107,17 +1768,26 @@ export default function App() {
       />
 
       {/* 7. Team P&L, Overdue & Received Payments Briefing PDF Modal */}
-      <TeamFinanceReportModal
-        isOpen={isTeamReportOpen}
-        onClose={() => setIsTeamReportOpen(false)}
-        invoices={invoices}
-        filteredInvoices={teamReportFilteredInvoices}
-        isFilteredViewActive={teamReportFilterActive}
-        bookings={bookings}
-        quotations={quotations}
-        shippingPayments={shippingLinePayments}
-        company={company}
-        preparedByName={session.currentUser?.name || session.currentUser?.userId}
+      {effectivePerms.viewProfitLoss && (
+        <TeamFinanceReportModal
+          isOpen={isTeamReportOpen}
+          onClose={() => setIsTeamReportOpen(false)}
+          invoices={invoices}
+          filteredInvoices={teamReportFilteredInvoices}
+          isFilteredViewActive={teamReportFilterActive}
+          bookings={bookings}
+          quotations={quotations}
+          company={company}
+          preparedByName={session.currentUser?.name || session.currentUser?.userId}
+        />
+      )}
+
+      {/* 8. Change Own Password Modal (Admin & Staff) */}
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        currentUser={session.currentUser}
+        onClose={() => setIsChangePasswordOpen(false)}
+        onConfirmPasswordChange={handleChangeOwnPassword}
       />
 
       {/* Hidden offscreen containers for direct table-row PDF downloads */}

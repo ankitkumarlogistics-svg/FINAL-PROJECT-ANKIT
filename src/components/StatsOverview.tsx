@@ -3,7 +3,6 @@ import {
   BookingConfirmation,
   FreightInvoice,
   Quotation,
-  ShippingLinePayment,
 } from '../types';
 import {
   computeOverallProfitLossSummary,
@@ -15,7 +14,6 @@ import {
   TrendingUp,
   TrendingDown,
   Clock,
-  Anchor,
   Calculator,
   AlertTriangle,
   Download,
@@ -25,12 +23,10 @@ interface StatsOverviewProps {
   bookings: BookingConfirmation[];
   invoices: FreightInvoice[];
   quotations?: Quotation[];
-  shippingPayments?: ShippingLinePayment[];
   onSelectBookingsTab: () => void;
   onSelectQuotationsTab?: () => void;
   onSelectInvoicesTab: () => void;
   onSelectCustomerPaymentsTab?: () => void;
-  onSelectShippingPaymentsTab?: () => void;
   onOpenTeamReport?: () => void;
 }
 
@@ -38,14 +34,12 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
   bookings,
   invoices,
   quotations = [],
-  shippingPayments = [],
   onSelectBookingsTab,
   onSelectInvoicesTab,
   onSelectCustomerPaymentsTab,
-  onSelectShippingPaymentsTab,
   onOpenTeamReport,
 }) => {
-  const pl = computeOverallProfitLossSummary(quotations, invoices, shippingPayments);
+  const pl = computeOverallProfitLossSummary(quotations, invoices);
   const activeBookingsCount = bookings.filter((b) => b.status === 'CONFIRMED').length;
 
   const paymentSummary = invoices.reduce(
@@ -70,7 +64,7 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
               Team Briefing
             </span>
             <span className="font-semibold text-slate-100">
-              Selling, Actual SL Cost, Net P&amp;L, Overdue &amp; Received Payments Summary
+              Selling, Actual Shipping Cost, Net P&amp;L, Overdue &amp; Received Payments Summary
             </span>
           </div>
           <button
@@ -103,11 +97,11 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
             ¥{pl.totalRevenueJpy.toLocaleString()}
           </div>
           <div className="mt-1 text-[10.5px] text-slate-500 flex items-center justify-between">
-            <span>{pl.confirmedShipmentsCount} invoices · {pl.referenceQuotesCount} quotes excl.</span>
+            <span>{pl.confirmedShipmentsCount} invoices · {pl.standaloneQuotesCount} standalone quotes</span>
           </div>
         </div>
 
-        {/* Card 2: Total Actual Shipping Line Cost */}
+        {/* Card 2: Total Actual Shipping & Shipment Cost */}
         <div
           onClick={onSelectInvoicesTab}
           className="cursor-pointer bg-white border border-slate-200 rounded-xl p-3 sm:p-4 hover:border-amber-300 transition-all shadow-xs"
@@ -124,7 +118,7 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
             ¥{pl.totalCostJpy.toLocaleString()}
           </div>
           <div className="mt-1 text-[10.5px] text-slate-500 flex items-center justify-between">
-            <span>{pl.costEnteredCount} costed · SL Paid: ¥{pl.paidShippingLineJpy.toLocaleString()}</span>
+            <span>{pl.costEnteredCount} costed · {pl.missingCostCount} pending cost</span>
           </div>
         </div>
 
@@ -248,42 +242,42 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
           </div>
         </div>
 
-        {/* Pending Shipping Line Payments */}
+        {/* Actual Costing & Profit Verification Card */}
         <div
-          onClick={onSelectShippingPaymentsTab}
+          onClick={onSelectInvoicesTab}
           className={`cursor-pointer border rounded-xl p-3.5 sm:p-4 transition-all shadow-xs flex items-center justify-between gap-3 ${
-            pl.urgentShippingLineCount > 0
-              ? 'bg-rose-50/70 border-rose-300 hover:border-rose-400'
+            pl.missingCostCount > 0
+              ? 'bg-amber-50/70 border-amber-300 hover:border-amber-400'
               : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                Pending Shipping Line Payments
+                Invoice Costing &amp; P/L Status
               </span>
-              {pl.urgentShippingLineCount > 0 && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">
+              {pl.missingCostCount > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-600 text-white text-[10px] font-bold">
                   <AlertTriangle className="w-3 h-3" />
-                  {pl.urgentShippingLineCount} Urgent Deadline
+                  {pl.missingCostCount} Missing Cost
                 </span>
               )}
             </div>
             <div className="mt-1 text-xl font-extrabold font-mono text-slate-900 tabular-nums">
-              ¥{pl.pendingShippingLineJpy.toLocaleString()}
+              {pl.costEnteredCount} / {pl.confirmedShipmentsCount} Costed
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">
-              Payable to carriers · Highlighted RED before deadlines expire
+              Enter ocean freight, drayage &amp; penalties inside each Freight Invoice (USD/JPY + custom FX)
             </div>
           </div>
           <div
             className={`p-2.5 rounded-xl shrink-0 ${
-              pl.urgentShippingLineCount > 0
-                ? 'bg-rose-100 text-rose-700'
-                : 'bg-sky-50 text-sky-700'
+              pl.missingCostCount > 0
+                ? 'bg-amber-100 text-amber-800'
+                : 'bg-emerald-50 text-emerald-700'
             }`}
           >
-            <Anchor className="w-5 h-5" />
+            <Calculator className="w-5 h-5" />
           </div>
         </div>
       </div>

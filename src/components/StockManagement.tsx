@@ -30,6 +30,7 @@ interface StockManagementProps {
   customers: Customer[];
   shippers: Shipper[];
   masters: MasterData;
+  canExportExcel?: boolean;
   onSaveStock: (stock: StockItem) => void;
   onDeleteStock: (id: string) => void;
 }
@@ -39,6 +40,7 @@ export const StockManagement: React.FC<StockManagementProps> = ({
   customers,
   shippers,
   masters,
+  canExportExcel = false,
   onSaveStock,
   onDeleteStock,
 }) => {
@@ -192,6 +194,7 @@ export const StockManagement: React.FC<StockManagementProps> = ({
   }, [stocks]);
 
   const handleExportExcel = () => {
+    if (!canExportExcel) return;
     const data = filteredStocks.map((s) => ({
       'Chassis Number': s.chassisNumber,
       Model: s.model,
@@ -266,14 +269,16 @@ export const StockManagement: React.FC<StockManagementProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-            <span>Export Excel</span>
-          </button>
+          {canExportExcel && (
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+              <span>Export Excel</span>
+            </button>
+          )}
 
           <button
             type="button"

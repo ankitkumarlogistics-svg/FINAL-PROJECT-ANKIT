@@ -27,6 +27,7 @@ import { JapaneseSeal } from './JapaneseSeal';
 
 interface TruckingCompaniesProps {
   companies: TruckingCompany[];
+  canExportExcel?: boolean;
   onSaveCompany: (company: TruckingCompany) => void;
   onDeleteCompany: (id: string) => void;
 }
@@ -51,6 +52,7 @@ const POST_BOX_DIRECTORY: Record<
 
 export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
   companies,
+  canExportExcel = false,
   onSaveCompany,
   onDeleteCompany,
 }) => {
@@ -271,6 +273,7 @@ export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
   };
 
   const handleExportExcel = () => {
+    if (!canExportExcel) return;
     const data = filteredCompanies.map((c) => ({
       'Company Name (EN)': c.companyNameEn,
       'Company Name (JP)': c.companyNameJp,
@@ -313,14 +316,16 @@ export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-            <span>Export Excel</span>
-          </button>
+          {canExportExcel && (
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+              <span>Export Excel</span>
+            </button>
+          )}
 
           <button
             type="button"

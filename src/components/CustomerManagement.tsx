@@ -27,12 +27,14 @@ import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
 interface CustomerManagementProps {
   customers: Customer[];
+  canExportExcel?: boolean;
   onSaveCustomer: (customer: Customer) => void;
   onDeleteCustomer: (id: string) => void;
 }
 
 export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   customers,
+  canExportExcel = false,
   onSaveCustomer,
   onDeleteCustomer,
 }) => {
@@ -195,6 +197,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
   }, [customers, searchTerm, filterSalesPerson]);
 
   const handleExportExcel = () => {
+    if (!canExportExcel) return;
     const data = filteredCustomers.map((c) => ({
       'Customer Name': c.name,
       'Address Line 1': c.addressLine1,
@@ -254,14 +257,16 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-            <span>Export Excel</span>
-          </button>
+          {canExportExcel && (
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+              <span>Export Excel</span>
+            </button>
+          )}
 
           <button
             type="button"

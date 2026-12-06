@@ -17,7 +17,6 @@ import {
   Mail,
   X,
   FileCheck2,
-  Calculator,
 } from 'lucide-react';
 import { exportBookingsToExcel, exportKycToExcel } from '../utils/excelExport';
 
@@ -25,13 +24,12 @@ interface BookingListProps {
   bookings: BookingConfirmation[];
   invoices?: FreightInvoice[];
   language?: Language;
+  canExportExcel?: boolean;
   onView: (booking: BookingConfirmation) => void;
   onEdit: (booking: BookingConfirmation) => void;
   onDelete: (id: string) => void;
   onDuplicate: (booking: BookingConfirmation) => void;
   onConvertToInvoice: (booking: BookingConfirmation) => void;
-  onCreateQuotation?: (booking: BookingConfirmation) => void;
-  onCreateShippingPayment?: (booking: BookingConfirmation) => void;
   onDownloadPdf: (booking: BookingConfirmation) => void;
   onSendCustomer: (booking: BookingConfirmation) => void;
   onPrintKyc?: (booking: BookingConfirmation) => void;
@@ -42,13 +40,12 @@ export const BookingList: React.FC<BookingListProps> = ({
   bookings,
   invoices = [],
   language = 'en',
+  canExportExcel = false,
   onView,
   onEdit,
   onDelete,
   onDuplicate,
   onConvertToInvoice,
-  onCreateQuotation,
-  onCreateShippingPayment,
   onDownloadPdf,
   onSendCustomer,
   onPrintKyc,
@@ -122,6 +119,7 @@ export const BookingList: React.FC<BookingListProps> = ({
   };
 
   const handleExportSelected = () => {
+    if (!canExportExcel) return;
     const listToExport =
       selectedIds.length > 0
         ? bookings.filter((b) => selectedIds.includes(b.id))
@@ -190,33 +188,36 @@ export const BookingList: React.FC<BookingListProps> = ({
 
           {/* Right Action Buttons */}
           <div className="flex items-center gap-2 shrink-0 justify-between sm:justify-end">
-            {/* Export to Excel */}
-            <button
-              type="button"
-              onClick={handleExportSelected}
-              className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
-              title="Download records in Excel"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              Excel ({selectedIds.length > 0 ? selectedIds.length : 'All'})
-            </button>
+            {canExportExcel && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportSelected}
+                  className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
+                  title="Download records in Excel"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  Excel ({selectedIds.length > 0 ? selectedIds.length : 'All'})
+                </button>
 
-            {/* Export KYC to Excel */}
-            <button
-              type="button"
-              onClick={() => {
-                const listToExport =
-                  selectedIds.length > 0
-                    ? bookings.filter((b) => selectedIds.includes(b.id))
-                    : filteredBookings;
-                exportKycToExcel(listToExport);
-              }}
-              className="px-3 py-2 text-xs font-semibold text-teal-800 bg-white hover:bg-teal-50 border border-teal-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
-              title="Export KYC Parties & Verification Details to Excel (.xlsx)"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600" />
-              <span>Export KYC (.xlsx)</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!canExportExcel) return;
+                    const listToExport =
+                      selectedIds.length > 0
+                        ? bookings.filter((b) => selectedIds.includes(b.id))
+                        : filteredBookings;
+                    exportKycToExcel(listToExport);
+                  }}
+                  className="px-3 py-2 text-xs font-semibold text-teal-800 bg-white hover:bg-teal-50 border border-teal-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
+                  title="Export KYC Parties & Verification Details to Excel (.xlsx)"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600" />
+                  <span>Export KYC (.xlsx)</span>
+                </button>
+              </>
+            )}
 
             {/* Create New Booking Button */}
             <button
@@ -406,30 +407,6 @@ export const BookingList: React.FC<BookingListProps> = ({
                   >
                     <Eye className="w-4 h-4" />
                   </button>
-
-                  {/* Create Quotation */}
-                  {onCreateQuotation && (
-                    <button
-                      type="button"
-                      onClick={() => onCreateQuotation(b)}
-                      className="p-2 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 active:scale-95 rounded-lg"
-                      title="Create Quotation & Costing"
-                    >
-                      <Calculator className="w-4 h-4" />
-                    </button>
-                  )}
-
-                  {/* Shipping Line Payment */}
-                  {onCreateShippingPayment && (
-                    <button
-                      type="button"
-                      onClick={() => onCreateShippingPayment(b)}
-                      className="p-2 text-amber-700 bg-amber-50 hover:bg-amber-100 active:scale-95 rounded-lg"
-                      title="Record Shipping Line Payable"
-                    >
-                      <Anchor className="w-4 h-4" />
-                    </button>
-                  )}
 
                   {/* 1-Click Convert to Invoice */}
                   <button
@@ -656,31 +633,6 @@ export const BookingList: React.FC<BookingListProps> = ({
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-
-                        {/* Create Quotation */}
-                        {onCreateQuotation && (
-                          <button
-                            type="button"
-                            onClick={() => onCreateQuotation(b)}
-                            className="px-2 py-1 text-[11px] font-semibold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 rounded flex items-center gap-1 transition-colors"
-                            title="Create Quotation & Costing from Booking"
-                          >
-                            <Calculator className="w-3 h-3" />
-                            Quote
-                          </button>
-                        )}
-
-                        {/* Shipping Line Payment */}
-                        {onCreateShippingPayment && (
-                          <button
-                            type="button"
-                            onClick={() => onCreateShippingPayment(b)}
-                            className="p-1.5 text-amber-700 hover:text-amber-900 hover:bg-amber-50 rounded"
-                            title="Record Shipping Line Payable"
-                          >
-                            <Anchor className="w-4 h-4" />
-                          </button>
-                        )}
 
                         {/* Convert to Invoice */}
                         <button

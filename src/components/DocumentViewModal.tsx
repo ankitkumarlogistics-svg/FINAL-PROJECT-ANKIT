@@ -15,9 +15,9 @@ interface DocumentViewModalProps {
   invoice?: FreightInvoice | null;
   quotation?: Quotation | null;
   company: CompanyProfile;
+  canExportExcel?: boolean;
   onEdit: () => void;
   onConvertToInvoice?: (booking: BookingConfirmation) => void;
-  onConvertQuotationToInvoice?: (quotation: Quotation) => void;
   onOpenSendModal?: () => void;
 }
 
@@ -29,9 +29,9 @@ export const DocumentViewModal: React.FC<DocumentViewModalProps> = ({
   invoice,
   quotation,
   company,
+  canExportExcel = false,
   onEdit,
   onConvertToInvoice,
-  onConvertQuotationToInvoice,
   onOpenSendModal,
 }) => {
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
@@ -94,6 +94,7 @@ export const DocumentViewModal: React.FC<DocumentViewModalProps> = ({
   };
 
   const handleExcelExportSingle = () => {
+    if (!canExportExcel) return;
     if (documentType === 'booking' && booking) {
       exportBookingsToExcel([booking]);
     } else if (documentType === 'invoice' && invoice) {
@@ -191,22 +192,6 @@ export const DocumentViewModal: React.FC<DocumentViewModalProps> = ({
               </button>
             )}
 
-            {/* Convert to Invoice button if it is a quotation */}
-            {documentType === 'quotation' && quotation && onConvertQuotationToInvoice && (
-              <button
-                type="button"
-                onClick={() => {
-                  onConvertQuotationToInvoice(quotation);
-                  onClose();
-                }}
-                className="hidden md:flex px-3 py-1.5 text-xs font-semibold text-emerald-100 bg-emerald-800 hover:bg-emerald-700 rounded-md border border-emerald-700 items-center gap-1.5 transition-colors"
-                title="Generate Invoice from Agreed Quotation"
-              >
-                <ArrowRight className="w-3.5 h-3.5" />
-                To Invoice
-              </button>
-            )}
-
             {/* Edit button */}
             <button
               type="button"
@@ -220,16 +205,18 @@ export const DocumentViewModal: React.FC<DocumentViewModalProps> = ({
               <span className="hidden sm:inline">Edit</span>
             </button>
 
-            {/* Excel export */}
-            <button
-              type="button"
-              onClick={handleExcelExportSingle}
-              className="hidden sm:flex px-3 py-1.5 text-xs font-semibold text-emerald-200 bg-emerald-950/80 hover:bg-emerald-900 rounded-md border border-emerald-800 items-center gap-1.5 transition-colors"
-              title="Download this record in Excel"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
-              Excel
-            </button>
+            {/* Excel export (Admin Permission Required) */}
+            {canExportExcel && (
+              <button
+                type="button"
+                onClick={handleExcelExportSingle}
+                className="hidden sm:flex px-3 py-1.5 text-xs font-semibold text-emerald-200 bg-emerald-950/80 hover:bg-emerald-900 rounded-md border border-emerald-800 items-center gap-1.5 transition-colors"
+                title="Download this record in Excel"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-400" />
+                Excel
+              </button>
+            )}
 
             <button
               type="button"

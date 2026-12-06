@@ -4,11 +4,9 @@ import {
   FreightInvoice,
   KycRecord,
   Quotation,
-  ShippingLinePayment,
 } from '../types';
 import {
   computeCustomerInvoiceFinance,
-  computeShippingPaymentFinance,
   computeInvoiceProfitLoss,
   computeOverallProfitLossSummary,
 } from './interconnection';
@@ -16,8 +14,7 @@ import {
 export const exportAllRecordsToExcel = (
   bookings: BookingConfirmation[],
   invoices: FreightInvoice[],
-  quotations: Quotation[] = [],
-  shippingPayments: ShippingLinePayment[] = []
+  quotations: Quotation[] = []
 ): void => {
   const wb = XLSX.utils.book_new();
 
@@ -67,36 +64,33 @@ export const exportAllRecordsToExcel = (
   ];
   XLSX.utils.book_append_sheet(wb, wsBookings, 'Booking Confirmations');
 
-  // 2. Freight Quotations Sheet
+  // 2. Standalone Freight Quotations Sheet (No Booking / Invoice linking)
   if (quotations.length > 0) {
     const quotesData = quotations.map((q) => ({
       'Quotation No': q.quotationNo,
-      'Method': q.bookingNo ? 'Confirmed Booking' : 'Reference Quote Only',
       'Status': q.status,
       'Date': q.date,
       'Valid Until': q.validUntil,
-      'Customer': q.customerName,
-      'Booking No': q.bookingNo || '',
-      'Shipment No': q.shipmentNo || '',
-      'B/L No': q.blNo || '',
       'Shipping Line': q.shippingCompany,
       'Route': `${q.portFrom} -> ${q.portTo}`,
+      'Vessel / Voyage': q.vesselVoyage || '',
       'CY Open': q.cyOpenDate || '',
-      'CY Cut': q.cyCutDate || '',
+      'CY Cut Date': q.cyCutDate || '',
       'ETD': q.etd || '',
       'ETA': q.eta || '',
-      'Containers': `${q.containerCount} x ${q.containerSize || "40' HC"}`,
+      'Equipment / Mode': q.shipmentMode || `${q.containerCount} x ${q.containerSize || "40' HC"}`,
+      'Est. Exchange Rate (USD/JPY)': q.exchangeRate,
       'Quoted Amount (JPY)': q.totalSellingJpy,
-      'Linked Invoice': q.linkedInvoiceNo || '',
+      'Remarks': q.remarks || '',
     }));
     const wsQuotes = XLSX.utils.json_to_sheet(quotesData);
     XLSX.utils.book_append_sheet(wb, wsQuotes, 'Freight Quotations');
   }
 
-  // 2B. Internal Freight Invoice Selling, Actual Cost & Profit/Loss Sheet
+  // 3. Internal Freight Invoice Selling, Actual Cost & Profit/Loss Sheet
   if (invoices.length > 0) {
     const plData = invoices.map((inv) => {
-      const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+      const pl = computeInvoiceProfitLoss(inv);
       return {
         'Invoice No': inv.invoiceNo,
         'Booking No': inv.bookingNo || '',
@@ -107,17 +101,17 @@ export const exportAllRecordsToExcel = (
         'Shipping Line': inv.shippingCompany,
         'Route': `${inv.portFrom} -> ${inv.portTo}`,
         'Selling Price (JPY)': pl.sellingJpy,
-        'Actual Shipping Line Cost (JPY)': pl.actualCostJpy,
+        'Actual Cost (JPY)': pl.actualCostJpy,
         'Net Profit / Loss (JPY)': pl.netProfitLossJpy,
         'Margin (%)': pl.marginPct,
-        'Cost Source': pl.costSource,
+        'Unplanned / Penalty Entries': pl.extraOrPenaltyCount,
       };
     });
     const wsPl = XLSX.utils.json_to_sheet(plData);
     XLSX.utils.book_append_sheet(wb, wsPl, 'Internal Invoice P&L');
   }
 
-  // 3. Freight Invoices & Customer Payments Sheet
+  // 4. Freight Invoices & Customer Payments Sheet
   const invoicesData = invoices.map((inv) => {
     const fin = computeCustomerInvoiceFinance(inv);
     return {
@@ -137,7 +131,6 @@ export const exportAllRecordsToExcel = (
       'B/L No': inv.blNo,
       'Booking No': inv.bookingNo,
       'Shipment No': inv.shipmentNo || '',
-      'Quotation No': inv.quotationNo || '',
       'Shipment Mode': inv.shipmentMode,
       'Containers Count': inv.containerCount,
       'Freight Term': inv.freightTerm,
@@ -156,36 +149,11 @@ export const exportAllRecordsToExcel = (
   wsInvoices['!cols'] = [
     { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 25 },
     { wch: 30 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 22 },
-    { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 16 }, { wch: 18 },
+    { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 18 },
     { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 14 },
     { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 35 }, { wch: 20 },
   ];
   XLSX.utils.book_append_sheet(wb, wsInvoices, 'Freight Invoices');
-
-  // 4. Shipping Line Payments Sheet
-  if (shippingPayments.length > 0) {
-    const slData = shippingPayments.map((p) => {
-      const fin = computeShippingPaymentFinance(p);
-      return {
-        'Payment Ref': p.paymentRefNo,
-        'Shipping Line': p.shippingLineName,
-        'Booking No': p.bookingNo,
-        'Shipment No': p.shipmentNo || '',
-        'B/L No': p.blNo || '',
-        'Customer': p.customerName || '',
-        'Containers': p.containerDetails,
-        'Payable Amount (JPY)': fin.payableJpy,
-        'Amount Paid (JPY)': fin.paidJpy,
-        'Outstanding (JPY)': fin.outstandingJpy,
-        'Payment Deadline': p.paymentDeadline,
-        'Deadline Alert': fin.deadlineInfo.badgeLabel,
-        'Status': fin.displayStatus,
-        'Last Payment Date': p.paymentDate || '',
-      };
-    });
-    const wsSl = XLSX.utils.json_to_sheet(slData);
-    XLSX.utils.book_append_sheet(wb, wsSl, 'Shipping Line Payments');
-  }
 
   // 5. Itemized Invoice Items Sheet
   const itemsData: Array<{
@@ -224,22 +192,21 @@ export const exportAllRecordsToExcel = (
   XLSX.utils.book_append_sheet(wb, wsItems, 'Invoice Line Items');
 
   // 6. Overall Financial Summary Sheet
-  const pl = computeOverallProfitLossSummary(quotations, invoices, shippingPayments);
+  const pl = computeOverallProfitLossSummary(quotations, invoices);
 
   const summaryData = [
     { Metric: 'Total Booking Records', Value: bookings.length },
-    { Metric: 'Total Quotations', Value: quotations.length },
+    { Metric: 'Total Standalone Quotations', Value: quotations.length },
     { Metric: 'Total Invoice Records', Value: invoices.length },
     { Metric: 'Invoices With Actual Cost', Value: pl.costEnteredCount },
+    { Metric: 'Invoices Missing Actual Cost', Value: pl.missingCostCount },
     { Metric: 'Total Selling Amount (JPY)', Value: `¥${pl.totalRevenueJpy.toLocaleString()}` },
-    { Metric: 'Total Shipment Cost (JPY)', Value: `¥${pl.totalCostJpy.toLocaleString()}` },
+    { Metric: 'Total Actual Cost (JPY)', Value: `¥${pl.totalCostJpy.toLocaleString()}` },
     { Metric: 'Total Profit (JPY)', Value: `¥${pl.totalProfitJpy.toLocaleString()}` },
     { Metric: 'Total Loss (JPY)', Value: `¥${pl.totalLossJpy.toLocaleString()}` },
     { Metric: 'Overall Net Profit / Loss (JPY)', Value: `¥${pl.netProfitLossJpy.toLocaleString()}` },
     { Metric: 'Customer Collected (JPY)', Value: `¥${pl.collectedCustomerJpy.toLocaleString()}` },
     { Metric: 'Pending Customer Payments (JPY)', Value: `¥${pl.pendingCustomerJpy.toLocaleString()}` },
-    { Metric: 'Shipping Line Paid (JPY)', Value: `¥${pl.paidShippingLineJpy.toLocaleString()}` },
-    { Metric: 'Pending Shipping Line Payments (JPY)', Value: `¥${pl.pendingShippingLineJpy.toLocaleString()}` },
     { Metric: 'Report Generated At', Value: new Date().toLocaleString() },
   ];
   const wsSummary = XLSX.utils.json_to_sheet(summaryData);
@@ -254,59 +221,26 @@ export const exportQuotationsToExcel = (quotations: Quotation[]): void => {
   const wb = XLSX.utils.book_new();
   const data = quotations.map((q) => ({
     'Quotation No': q.quotationNo,
-    'Method': q.bookingNo ? 'Confirmed Booking' : 'Reference Quote Only',
     'Status': q.status,
     'Date': q.date,
     'Valid Until': q.validUntil,
-    'Customer': q.customerName,
-    'Booking No': q.bookingNo || '',
-    'Shipment No': q.shipmentNo || '',
-    'B/L No': q.blNo || '',
     'Shipping Line': q.shippingCompany,
     'Vessel & Voy': q.vesselVoyage,
-    'Port From': q.portFrom,
-    'Port To': q.portTo,
+    'Port From (POL)': q.portFrom,
+    'Port To (POD)': q.portTo,
     'CY Open': q.cyOpenDate || '',
-    'CY Cut': q.cyCutDate || '',
+    'CY Cut Date': q.cyCutDate || '',
     'ETD': q.etd || '',
     'ETA': q.eta || '',
-    'Containers': `${q.containerCount} x ${q.containerSize || "40' HC"}`,
+    'Equipment / Mode': q.shipmentMode || `${q.containerCount} x ${q.containerSize || "40' HC"}`,
+    'Est. Exchange Rate (USD/JPY)': q.exchangeRate,
     'Quoted Selling Price (JPY)': q.totalSellingJpy,
-    'Linked Invoice No': q.linkedInvoiceNo || '',
     'Remarks': q.remarks,
   }));
   const ws = XLSX.utils.json_to_sheet(data);
   XLSX.utils.book_append_sheet(wb, ws, 'Freight Quotations');
   const dateStr = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `Freight_Quotations_${dateStr}.xlsx`);
-};
-
-export const exportShippingLinePaymentsToExcel = (payments: ShippingLinePayment[]): void => {
-  const wb = XLSX.utils.book_new();
-  const data = payments.map((p) => {
-    const fin = computeShippingPaymentFinance(p);
-    return {
-      'Payment Ref': p.paymentRefNo,
-      'Shipping Line': p.shippingLineName,
-      'Booking No': p.bookingNo,
-      'Shipment No': p.shipmentNo || '',
-      'B/L No': p.blNo || '',
-      'Customer': p.customerName || '',
-      'Container Details': p.containerDetails,
-      'Payable Amount (JPY)': fin.payableJpy,
-      'Amount Paid (JPY)': fin.paidJpy,
-      'Outstanding Amount (JPY)': fin.outstandingJpy,
-      'Payment Deadline': p.paymentDeadline,
-      'Last Payment Date': p.paymentDate || '',
-      'Deadline Alert': fin.deadlineInfo.badgeLabel,
-      'Status': fin.displayStatus,
-      'Remarks': p.remarks || '',
-    };
-  });
-  const ws = XLSX.utils.json_to_sheet(data);
-  XLSX.utils.book_append_sheet(wb, ws, 'Shipping Line Payments');
-  const dateStr = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(wb, `Shipping_Line_Payments_${dateStr}.xlsx`);
 };
 
 export const exportBookingsToExcel = (bookings: BookingConfirmation[]): void => {
@@ -390,12 +324,10 @@ export const exportDedicatedKycRecordsToExcel = (kycRecords: KycRecord[]): void 
     'Status': k.status,
     'Date': k.documentDate,
     'Customer Company': k.customerCompany,
-    // Value & Terms
     'Value Type (Currency)': k.valueType,
     'Incoterm': k.incoterm,
     'POD (Port of Discharge)': k.pod,
     'FPOD (Final Port of Discharge)': k.fpod,
-    // Shipper
     'Shipper Name': k.shipper.name,
     'Shipper Address 1': k.shipper.addressLine1,
     'Shipper Address 2': k.shipper.addressLine2,
@@ -404,7 +336,6 @@ export const exportDedicatedKycRecordsToExcel = (kycRecords: KycRecord[]): void 
     'Shipper Mail ID': k.shipper.email,
     'Shipper Tax ID': k.shipper.taxId,
     'Shipper Remark': k.shipper.remark,
-    // Consignee
     'Consignee Name': k.consignee.name,
     'Consignee Address 1': k.consignee.addressLine1,
     'Consignee Address 2': k.consignee.addressLine2,
@@ -413,7 +344,6 @@ export const exportDedicatedKycRecordsToExcel = (kycRecords: KycRecord[]): void 
     'Consignee Mail ID': k.consignee.email,
     'Consignee Tax ID': k.consignee.taxId,
     'Consignee Remark': k.consignee.remark,
-    // Notify Party
     'Notify Party Name': k.notifyParty.name,
     'Notify Address 1': k.notifyParty.addressLine1,
     'Notify Address 2': k.notifyParty.addressLine2,
@@ -422,7 +352,6 @@ export const exportDedicatedKycRecordsToExcel = (kycRecords: KycRecord[]): void 
     'Notify Mail ID': k.notifyParty.email,
     'Notify Tax ID': k.notifyParty.taxId,
     'Notify Remark': k.notifyParty.remark,
-    // Also Notify Party (Rare)
     'Has Also Notify': k.hasAlsoNotify ? 'YES' : 'NO',
     'Also Notify Name': k.alsoNotifyParty?.name || '',
     'Also Notify Address 1': k.alsoNotifyParty?.addressLine1 || '',
@@ -432,7 +361,6 @@ export const exportDedicatedKycRecordsToExcel = (kycRecords: KycRecord[]): void 
     'Also Notify Mail ID': k.alsoNotifyParty?.email || '',
     'Also Notify Tax ID': k.alsoNotifyParty?.taxId || '',
     'Also Notify Remark': k.alsoNotifyParty?.remark || '',
-    // General
     'General Remarks': k.remarks,
     'Created At': k.createdAt,
   }));
@@ -469,4 +397,3 @@ export const exportKycToExcel = (bookings: BookingConfirmation[]): void => {
   const dateStr = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `Yokohama_KYC_Verification_${dateStr}.xlsx`);
 };
-

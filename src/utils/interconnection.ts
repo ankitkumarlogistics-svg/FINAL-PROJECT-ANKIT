@@ -3,8 +3,7 @@ import {
   FreightInvoice,
   InvoiceStatus,
   Quotation,
-  ShippingLinePayment,
-  ShippingLinePaymentStatus,
+  QuotationCostItem,
 } from '../types';
 
 export const DEFAULT_QUOTATION_TERMS: string[] = [
@@ -25,7 +24,9 @@ export function formatTermsListToText(terms: string[]): string {
     .join('\n');
 }
 
-export function getQuotationTermsArray(quotation?: Pick<Quotation, 'termsList' | 'termsAndConditions'> | null): string[] {
+export function getQuotationTermsArray(
+  quotation?: Pick<Quotation, 'termsList' | 'termsAndConditions'> | null
+): string[] {
   if (quotation?.termsList && quotation.termsList.length > 0) {
     return quotation.termsList.map((t) => t.trim()).filter(Boolean);
   }
@@ -40,13 +41,21 @@ export function getQuotationTermsArray(quotation?: Pick<Quotation, 'termsList' |
 }
 
 /**
- * A quotation becomes an actual confirmed business transaction ONLY when a Booking Number is assigned
- * and it is NOT REJECTED or EXPIRED.
+ * Calculates JPY cost for a single Freight Invoice Actual Cost line item,
+ * using the cost item's own exchangeRate when USD/EURO (or falling back to invoice exchangeRate).
  */
-export function isQuotationConfirmedForBusiness(q: Quotation): boolean {
-  const hasBookingNo = Boolean((q.bookingNo || '').trim());
-  const isInactive = q.status === 'REJECTED' || q.status === 'EXPIRED';
-  return hasBookingNo && !isInactive;
+export function computeCostItemJpy(
+  item: Pick<QuotationCostItem, 'currency' | 'exchangeRate' | 'unitCost' | 'quantity' | 'taxRate'>,
+  fallbackRate: number
+): number {
+  const qty = item.quantity === undefined || item.quantity === null || item.quantity === 0 ? 1 : item.quantity;
+  const base = Number(item.unitCost || 0) * qty;
+  const taxMultiplier = 1 + (Number(item.taxRate || 0) / 100);
+  if (item.currency === 'JPY') {
+    return Math.round(base * taxMultiplier);
+  }
+  const fx = item.exchangeRate && item.exchangeRate > 0 ? item.exchangeRate : (fallbackRate > 0 ? fallbackRate : 155);
+  return Math.round(base * fx * taxMultiplier);
 }
 
 export interface DeadlineInfo {
@@ -146,7 +155,8 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
   }
 
   const outstandingJpy = Math.max(0, totalJpy - receivedJpy);
-  const isPaid = (totalJpy > 0 && outstandingJpy === 0) || (inv.status === 'PAID' && receivedJpy >= totalJpy);
+  const isPaid =
+    (totalJpy > 0 && outstandingJpy === 0) || (inv.status === 'PAID' && receivedJpy >= totalJpy);
   const deadlineInfo = getDeadlineInfo(inv.paymentDueDate, isPaid);
 
   let displayStatus: CustomerPaymentDisplayStatus = 'Pending';
@@ -176,51 +186,6 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
   };
 }
 
-export type ShippingPaymentDisplayStatus = 'Paid' | 'Partially Paid' | 'Pending' | 'Overdue';
-
-export interface ShippingPaymentFinance {
-  payableJpy: number;
-  paidJpy: number;
-  outstandingJpy: number;
-  displayStatus: ShippingPaymentDisplayStatus;
-  storageStatus: ShippingLinePaymentStatus;
-  deadlineInfo: DeadlineInfo;
-}
-
-export function computeShippingPaymentFinance(p: ShippingLinePayment): ShippingPaymentFinance {
-  const payableJpy = Math.max(0, Math.round(p.payableAmountJpy || 0));
-  const paidJpy = Math.max(0, Math.min(payableJpy, Math.round(p.amountPaidJpy || 0)));
-  const outstandingJpy = Math.max(0, payableJpy - paidJpy);
-  const isPaid = payableJpy > 0 ? outstandingJpy === 0 : p.status === 'PAID';
-  const deadlineInfo = getDeadlineInfo(p.paymentDeadline, isPaid);
-
-  let displayStatus: ShippingPaymentDisplayStatus = 'Pending';
-  let storageStatus: ShippingLinePaymentStatus = 'PENDING';
-
-  if (isPaid) {
-    displayStatus = 'Paid';
-    storageStatus = 'PAID';
-  } else if (deadlineInfo.isOverdue || p.status === 'OVERDUE') {
-    displayStatus = 'Overdue';
-    storageStatus = 'OVERDUE';
-  } else if (paidJpy > 0) {
-    displayStatus = 'Partially Paid';
-    storageStatus = 'PARTIAL';
-  } else {
-    displayStatus = 'Pending';
-    storageStatus = 'PENDING';
-  }
-
-  return {
-    payableJpy,
-    paidJpy,
-    outstandingJpy,
-    displayStatus,
-    storageStatus,
-    deadlineInfo,
-  };
-}
-
 export interface InvoiceProfitLoss {
   sellingJpy: number;
   actualCostJpy: number;
@@ -229,55 +194,43 @@ export interface InvoiceProfitLoss {
   isProfit: boolean;
   isLoss: boolean;
   hasCostEntered: boolean;
-  costSource: 'INVOICE_COST' | 'SHIPPING_PAYMENT_LINKED' | 'NONE';
-  linkedShippingPayments: ShippingLinePayment[];
-  linkedShippingPayableTotalJpy: number;
+  costSource: 'INVOICE_COST' | 'NONE';
+  extraOrPenaltyCount: number;
 }
 
 /**
- * Calculates Selling Price, Actual Shipping Line Cost, and Profit/Loss for a Freight Invoice.
- * - Selling Price = invoice.grandTotalJpy
- * - Actual Shipping Line Cost = invoice.actualShippingCostJpy (if explicitly entered on invoice),
- *   otherwise summed from confirmed ShippingLinePayment records linked via Booking Number or ID.
- * - Provisional or unconfirmed customer quotations are NEVER treated as actual costs.
+ * Calculates Selling Price, Actual Shipping Line & Shipment Cost, and Profit/Loss
+ * directly inside the Freight Invoice record (single source of truth).
+ * Quotations are completely standalone and never linked to costing or P&L.
  */
-export function computeInvoiceProfitLoss(
-  inv: FreightInvoice,
-  shippingPayments: ShippingLinePayment[] = []
-): InvoiceProfitLoss {
+export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss {
   const sellingJpy = Math.max(0, Math.round(inv.grandTotalJpy || 0));
-  const invBk = (inv.bookingNo || '').trim().toUpperCase();
-
-  const linkedShippingPayments = shippingPayments.filter((s) => {
-    if (inv.linkedShippingPaymentId && s.id === inv.linkedShippingPaymentId) return true;
-    if (invBk && (s.bookingNo || '').trim().toUpperCase() === invBk) return true;
-    return false;
-  });
-
-  const linkedShippingPayableTotalJpy = linkedShippingPayments.reduce(
-    (sum, s) => sum + Math.max(0, Math.round(s.payableAmountJpy || 0)),
+  const costItems = Array.isArray(inv.actualCostItems) ? inv.actualCostItems : [];
+  const itemsTotalJpy = costItems.reduce(
+    (sum, item) => sum + Math.max(0, Math.round(item.lineCostJpy || 0)),
     0
   );
 
   const hasExplicitInvoiceCost =
     Boolean(inv.actualCostUpdatedAt) ||
-    (Array.isArray(inv.actualCostItems) && inv.actualCostItems.length > 0) ||
+    costItems.length > 0 ||
     (typeof inv.actualShippingCostJpy === 'number' && inv.actualShippingCostJpy > 0);
 
   let actualCostJpy = 0;
   let costSource: InvoiceProfitLoss['costSource'] = 'NONE';
 
-  if (hasExplicitInvoiceCost) {
+  if (costItems.length > 0) {
+    actualCostJpy = itemsTotalJpy;
+    costSource = 'INVOICE_COST';
+  } else if (hasExplicitInvoiceCost) {
     actualCostJpy = Math.max(0, Math.round(inv.actualShippingCostJpy || 0));
     costSource = 'INVOICE_COST';
-  } else if (linkedShippingPayableTotalJpy > 0) {
-    actualCostJpy = linkedShippingPayableTotalJpy;
-    costSource = 'SHIPPING_PAYMENT_LINKED';
   }
 
   const netProfitLossJpy = sellingJpy - actualCostJpy;
   const marginPct =
     sellingJpy > 0 ? Math.round((netProfitLossJpy / sellingJpy) * 1000) / 10 : 0;
+  const extraOrPenaltyCount = costItems.filter((ci) => Boolean(ci.isPenaltyOrExtra)).length;
 
   return {
     sellingJpy,
@@ -286,10 +239,9 @@ export function computeInvoiceProfitLoss(
     marginPct,
     isProfit: netProfitLossJpy >= 0,
     isLoss: netProfitLossJpy < 0,
-    hasCostEntered: hasExplicitInvoiceCost || linkedShippingPayableTotalJpy > 0,
+    hasCostEntered: hasExplicitInvoiceCost,
     costSource,
-    linkedShippingPayments,
-    linkedShippingPayableTotalJpy,
+    extraOrPenaltyCount,
   };
 }
 
@@ -302,24 +254,21 @@ export interface OverallProfitLossSummary {
   overallMarginPct: number;
   confirmedShipmentsCount: number;
   costEnteredCount: number;
-  referenceQuotesCount: number;
+  missingCostCount: number;
+  standaloneQuotesCount: number;
   pendingCustomerJpy: number;
   collectedCustomerJpy: number;
   urgentCustomerCount: number;
-  pendingShippingLineJpy: number;
-  paidShippingLineJpy: number;
-  urgentShippingLineCount: number;
 }
 
 /**
- * Calculates company-wide Selling Amount, Actual Shipping Line Cost, and Profit/Loss
- * directly from Freight Invoices + Actual Shipping Line Costs (linked via Booking Number).
- * Unconfirmed or provisional quotations NEVER count toward revenue, cost, or P&L.
+ * Calculates company-wide Selling Amount, Actual Cost, and Net Profit/Loss
+ * exclusively from Freight Invoices & their entered actual costs.
+ * Quotations remain 100% separate and never feed P&L or revenue.
  */
 export function computeOverallProfitLossSummary(
   quotations: Quotation[],
-  invoices: FreightInvoice[],
-  shippingPayments: ShippingLinePayment[]
+  invoices: FreightInvoice[]
 ): OverallProfitLossSummary {
   let totalRevenueJpy = 0;
   let totalCostJpy = 0;
@@ -332,7 +281,7 @@ export function computeOverallProfitLossSummary(
   let urgentCustomerCount = 0;
 
   invoices.forEach((inv) => {
-    const pl = computeInvoiceProfitLoss(inv, shippingPayments);
+    const pl = computeInvoiceProfitLoss(inv);
     totalRevenueJpy += pl.sellingJpy;
     totalCostJpy += pl.actualCostJpy;
     if (pl.hasCostEntered) {
@@ -352,22 +301,9 @@ export function computeOverallProfitLossSummary(
     }
   });
 
-  const referenceQuotesCount = quotations.filter((q) => !isQuotationConfirmedForBusiness(q)).length;
   const netProfitLossJpy = totalRevenueJpy - totalCostJpy;
   const overallMarginPct =
     totalRevenueJpy > 0 ? Math.round((netProfitLossJpy / totalRevenueJpy) * 1000) / 10 : 0;
-
-  let pendingShippingLineJpy = 0;
-  let paidShippingLineJpy = 0;
-  let urgentShippingLineCount = 0;
-  shippingPayments.forEach((p) => {
-    const fin = computeShippingPaymentFinance(p);
-    pendingShippingLineJpy += fin.outstandingJpy;
-    paidShippingLineJpy += fin.paidJpy;
-    if (fin.deadlineInfo.isUrgentRed && fin.outstandingJpy > 0) {
-      urgentShippingLineCount += 1;
-    }
-  });
 
   return {
     totalRevenueJpy,
@@ -378,18 +314,16 @@ export function computeOverallProfitLossSummary(
     overallMarginPct,
     confirmedShipmentsCount: invoices.length,
     costEnteredCount,
-    referenceQuotesCount,
+    missingCostCount: Math.max(0, invoices.length - costEnteredCount),
+    standaloneQuotesCount: quotations.length,
     pendingCustomerJpy,
     collectedCustomerJpy,
     urgentCustomerCount,
-    pendingShippingLineJpy,
-    paidShippingLineJpy,
-    urgentShippingLineCount,
   };
 }
 
 /**
- * Helper to find matching records across Booking, Quotation, Costing, Invoice, and ShippingLinePayment
+ * Helper to find matching records between Booking and Freight Invoice
  */
 export function matchByShipmentKeys(
   recordKeys: { id?: string; bookingId?: string; bookingNo?: string; shipmentNo?: string; blNo?: string },

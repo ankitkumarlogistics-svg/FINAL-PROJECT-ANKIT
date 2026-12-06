@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ActiveTab, AppUser, Language } from '../types';
 import { translations } from '../utils/translations';
+import { canAccessTab, getEffectivePermissions } from '../utils/permissions';
 import {
   FileSpreadsheet,
   Settings,
@@ -18,8 +19,8 @@ import {
   FileCheck2,
   FileText,
   Wallet,
-  Anchor,
   Building2,
+  KeyRound,
 } from 'lucide-react';
 
 import { CloudSyncStatus } from '../services/firebase';
@@ -31,9 +32,9 @@ interface HeaderProps {
   language: Language;
   cloudStatus?: CloudSyncStatus;
   urgentCustomerCount?: number;
-  urgentShippingLineCount?: number;
   onToggleLanguage: (lang: Language) => void;
   onOpenSettings: () => void;
+  onOpenChangePassword: () => void;
   onExportAllExcel: () => void;
   onLogout: () => void;
 }
@@ -45,14 +46,15 @@ export const Header: React.FC<HeaderProps> = ({
   language,
   cloudStatus,
   urgentCustomerCount = 0,
-  urgentShippingLineCount = 0,
   onToggleLanguage,
   onOpenSettings,
+  onOpenChangePassword,
   onExportAllExcel,
   onLogout,
 }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const isAdmin = currentUser?.role === 'ADMIN';
+  const perms = getEffectivePermissions(currentUser);
   const t = translations[language];
 
   const handleTabClick = (tab: ActiveTab) => {
@@ -93,12 +95,6 @@ export const Header: React.FC<HeaderProps> = ({
       alertCount: urgentCustomerCount,
     },
     {
-      id: 'shippingPayments',
-      label: 'Shipping Line Pay',
-      icon: <Anchor className="w-4 h-4 shrink-0" />,
-      alertCount: urgentShippingLineCount,
-    },
-    {
       id: 'customers',
       label: 'Customers',
       icon: <Users className="w-4 h-4 shrink-0" />,
@@ -114,6 +110,8 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <Database className="w-4 h-4 shrink-0" />,
     },
   ];
+
+  const visibleNavItems = navItems.filter((item) => canAccessTab(currentUser, item.id));
 
   return (
     <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-2xs">
@@ -144,7 +142,7 @@ export const Header: React.FC<HeaderProps> = ({
                   Freight Operations &amp; Accounting
                 </div>
                 <div className="text-[10px] font-medium text-slate-500 hidden sm:block truncate">
-                  Interconnected Shipping, Quotations, Invoices &amp; Payments
+                  Freight Quotations, Bookings, Invoices &amp; Customer Payments
                 </div>
               </div>
             </button>
@@ -200,30 +198,34 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
 
-            {/* Export All Excel Button */}
-            <button
-              type="button"
-              onClick={onExportAllExcel}
-              className="hidden sm:flex px-2.5 py-1 text-xs font-semibold text-emerald-950 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition-colors items-center gap-1 whitespace-nowrap"
-              title="Download all Bookings, Quotations, Invoices & SL Payments into Excel"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-800" />
-              <span className="hidden md:inline">Excel</span>
-            </button>
+            {/* Export All Excel Button (Strictly requires Admin or Excel Export permission) */}
+            {perms.canExportExcel && (
+              <button
+                type="button"
+                onClick={onExportAllExcel}
+                className="hidden sm:flex px-2.5 py-1 text-xs font-semibold text-emerald-950 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition-colors items-center gap-1 whitespace-nowrap"
+                title="Download all Bookings, Quotations & Invoices into Excel"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-800" />
+                <span className="hidden md:inline">Excel</span>
+              </button>
+            )}
 
-            {/* Document Letterhead, Logo & Bank Settings Modal Trigger */}
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors shrink-0 whitespace-nowrap"
-              title="Configure Document Letterhead, Logo & Bank Details for PDFs"
-            >
-              <Building2 className="w-3.5 h-3.5 text-sky-700" />
-              <span className="hidden md:inline">Document Branding &amp; Bank</span>
-              <span className="md:hidden">Branding</span>
-            </button>
+            {/* Document Letterhead, Logo & Bank Settings Modal Trigger (Admin Only) */}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors shrink-0 whitespace-nowrap"
+                title="Configure Document Letterhead, Logo & Bank Details for PDFs"
+              >
+                <Building2 className="w-3.5 h-3.5 text-sky-700" />
+                <span className="hidden md:inline">Document Branding &amp; Bank</span>
+                <span className="md:hidden">Branding</span>
+              </button>
+            )}
 
-            {/* Current User & Logout */}
+            {/* Current User, Change Password & Logout */}
             {currentUser && (
               <div className="flex items-center gap-1.5 sm:gap-2 pl-1.5 border-l border-slate-200">
                 <div className="text-right hidden sm:block">
@@ -235,6 +237,16 @@ export const Header: React.FC<HeaderProps> = ({
                     {currentUser.role === 'ADMIN' ? 'Admin' : 'Staff'}
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={onOpenChangePassword}
+                  className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+                  title="Change My Password"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-sky-700" />
+                  <span className="hidden lg:inline">Password</span>
+                </button>
 
                 <button
                   type="button"
@@ -254,7 +266,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="hidden lg:block bg-slate-50/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <nav className="flex items-center gap-1 py-1.5 overflow-x-auto scrollbar-none text-xs font-semibold">
-            {navItems.map((item) => {
+            {visibleNavItems.map((item) => {
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -317,7 +329,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Mobile Menu Drawer */}
       {isMobileMenuOpen && (
         <div className="lg:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-1 shadow-lg max-h-[85vh] overflow-y-auto">
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -355,30 +367,51 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenSettings();
+                setIsMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center justify-between px-3 py-2.5 text-sm bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100 rounded-lg font-bold"
+            >
+              <div className="flex items-center gap-2.5">
+                <Building2 className="w-4 h-4 text-sky-700" />
+                <span>Document Logo, Address &amp; Bank</span>
+              </div>
+              <span className="text-xs text-sky-700 font-semibold">Edit</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
-              onOpenSettings();
+              onOpenChangePassword();
               setIsMobileMenuOpen(false);
             }}
-            className="w-full flex items-center justify-between px-3 py-2.5 text-sm bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100 rounded-lg font-bold"
+            className="w-full flex items-center justify-between px-3 py-2.5 text-sm bg-slate-50 text-slate-800 border border-slate-200 hover:bg-slate-100 rounded-lg font-bold"
           >
             <div className="flex items-center gap-2.5">
-              <Building2 className="w-4 h-4 text-sky-700" />
-              <span>Document Logo, Address &amp; Bank</span>
+              <KeyRound className="w-4 h-4 text-sky-700" />
+              <span>Change My Password</span>
             </div>
-            <span className="text-xs text-sky-700 font-semibold">Edit</span>
+            <span className="text-xs text-sky-700 font-semibold">Update</span>
           </button>
 
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onExportAllExcel}
-              className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-emerald-950 bg-emerald-200 rounded-lg"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Export All to Excel</span>
-            </button>
+            {perms.canExportExcel ? (
+              <button
+                type="button"
+                onClick={onExportAllExcel}
+                className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-emerald-950 bg-emerald-200 rounded-lg"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>Export All to Excel</span>
+              </button>
+            ) : (
+              <span className="text-[11px] text-slate-400 font-medium">Excel export locked</span>
+            )}
 
             <button
               type="button"

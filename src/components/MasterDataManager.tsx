@@ -26,6 +26,7 @@ import { JapaneseSeal } from './JapaneseSeal';
 
 interface MasterDataManagerProps {
   masters: MasterData;
+  canExportExcel?: boolean;
   onSaveMasters: (masters: MasterData) => void;
 }
 
@@ -39,6 +40,7 @@ type MasterCategory =
 
 export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
   masters,
+  canExportExcel = false,
   onSaveMasters,
 }) => {
   const [activeCategory, setActiveCategory] = useState<MasterCategory>('shippingCompanies');
@@ -224,6 +226,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
 
   // Export Master Catalog to Excel
   const handleExportExcelCatalog = () => {
+    if (!canExportExcel) return;
     const wb = XLSX.utils.book_new();
 
     categories.forEach((cat) => {
@@ -294,15 +297,17 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
           </button>
 
           {/* Export Excel Catalog */}
-          <button
-            type="button"
-            onClick={handleExportExcelCatalog}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
-            title="Export full catalog to Excel"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-            <span>Excel</span>
-          </button>
+          {canExportExcel && (
+            <button
+              type="button"
+              onClick={handleExportExcelCatalog}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+              title="Export full catalog to Excel"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+              <span>Excel</span>
+            </button>
+          )}
 
           {/* Download PDF Catalog */}
           <button

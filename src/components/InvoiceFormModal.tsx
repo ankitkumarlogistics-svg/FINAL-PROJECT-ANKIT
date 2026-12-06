@@ -4,12 +4,13 @@ import {
   InvoiceItem,
   InvoiceStatus,
   BookingConfirmation,
-  Quotation,
   QuotationCostItem,
-  ShippingLinePayment,
   Customer,
 } from '../types';
-import { computeCustomerInvoiceFinance } from '../utils/interconnection';
+import {
+  computeCostItemJpy,
+  computeCustomerInvoiceFinance,
+} from '../utils/interconnection';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import {
   X,
@@ -17,12 +18,11 @@ import {
   Trash2,
   Sparkles,
   Link2,
-  Calculator,
   TrendingUp,
   TrendingDown,
-  Anchor,
   Lock,
   Search,
+  AlertTriangle,
 } from 'lucide-react';
 
 interface InvoiceFormModalProps {
@@ -31,12 +31,11 @@ interface InvoiceFormModalProps {
   onSave: (invoice: FreightInvoice) => void;
   initialData?: FreightInvoice | null;
   availableBookings?: BookingConfirmation[];
-  availableQuotations?: Quotation[];
-  availableShippingPayments?: ShippingLinePayment[];
   customers?: Customer[];
   prefillFromBooking?: BookingConfirmation | null;
-  prefillFromQuotation?: Quotation | null;
   initialFocusSection?: 'billing' | 'costing';
+  canViewProfitLoss?: boolean;
+  canEditCosting?: boolean;
 }
 
 const COMMON_ITEM_TYPES = [
@@ -54,11 +53,14 @@ const COMMON_ITEM_TYPES = [
 
 const ACTUAL_COST_CATEGORIES = [
   'Shipping Line Ocean Freight',
+  'Drayage / Inland Trucking',
+  'Detention / Demurrage / Penalty',
   'THC & Port Charges',
   'Doc / B/L Fee',
+  'Customs / Clearance',
   'Container Seal Fee',
-  'Trucking / Drayage',
-  'Other Carrier Cost',
+  'Rollover / Amendment Fee',
+  'Other Extra Cost',
 ];
 
 const getLocalIsoDate = (d: Date = new Date()): string => {
@@ -103,12 +105,11 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   onSave,
   initialData,
   availableBookings = [],
-  availableQuotations = [],
-  availableShippingPayments = [],
   customers = [],
   prefillFromBooking,
-  prefillFromQuotation,
   initialFocusSection = 'billing',
+  canViewProfitLoss = true,
+  canEditCosting = true,
 }) => {
   const [formData, setFormData] = useState<Partial<FreightInvoice>>(() => {
     const today = getLocalIsoDate();
@@ -270,10 +271,6 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       setDirectActualCostJpy(
         existingCostItems.length === 0 ? Math.max(0, Math.round(initialData.actualShippingCostJpy || 0)) : 0
       );
-    } else if (prefillFromQuotation) {
-      applyQuotationData(prefillFromQuotation);
-      setActualCostItems([]);
-      setDirectActualCostJpy(0);
     } else if (prefillFromBooking) {
       applyBookingData(prefillFromBooking);
       setActualCostItems([]);
@@ -324,7 +321,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       setActualCostItems([]);
       setDirectActualCostJpy(0);
     }
-  }, [initialData, prefillFromBooking, prefillFromQuotation, isOpen]);
+  }, [initialData, prefillFromBooking, isOpen]);
 
   useEffect(() => {
     if (!isOpen || initialFocusSection !== 'costing') return;
@@ -334,30 +331,11 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
     return () => window.clearTimeout(timer);
   }, [isOpen, initialFocusSection]);
 
-  const matchedBookingShippingPayments = useMemo(() => {
-    const cleanBk = (formData.bookingNo || '').trim().toUpperCase();
-    if (!cleanBk && !formData.linkedShippingPaymentId) return [];
-    return availableShippingPayments.filter((p) => {
-      if (formData.linkedShippingPaymentId && p.id === formData.linkedShippingPaymentId) return true;
-      if (cleanBk && (p.bookingNo || '').trim().toUpperCase() === cleanBk) return true;
-      return false;
-    });
-  }, [availableShippingPayments, formData.bookingNo, formData.linkedShippingPaymentId]);
-
-  const linkedShippingPayableTotalJpy = useMemo(
-    () =>
-      matchedBookingShippingPayments.reduce(
-        (sum, p) => sum + Math.max(0, Math.round(p.payableAmountJpy || 0)),
-        0
-      ),
-    [matchedBookingShippingPayments]
-  );
-
   const computedActualCostItems = useMemo(() => {
-    const rate = formData.exchangeRate || 1;
+    const fallbackRate = formData.exchangeRate || 155;
     return actualCostItems.map((ci) => ({
       ...ci,
-      lineCostJpy: calculateLineTotal(ci.currency, ci.unitCost, ci.quantity, ci.taxRate, rate),
+      lineCostJpy: computeCostItemJpy(ci, fallbackRate),
     }));
   }, [actualCostItems, formData.exchangeRate]);
 
@@ -384,47 +362,6 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
   if (!isOpen) return null;
 
-  const applyQuotationData = (q: Quotation) => {
-    const randomNum = Math.floor(100000 + Math.random() * 900000);
-    const today = getLocalIsoDate();
-    setIsDueDateManual(false);
-    setFormData((prev) => ({
-      ...prev,
-      invoiceNo: prev.invoiceNo || `YTL-FI-${randomNum}`,
-      date: today,
-      paymentDueDate: addDaysToDate(today, 5),
-      status: 'PENDING',
-      customerName: q.customerName,
-      customerAddress: q.customerAddress || 'TOKYO, JAPAN',
-      portFrom: q.portFrom,
-      portTo: q.portTo,
-      shippingCompany: q.shippingCompany,
-      vesselVoyage: q.vesselVoyage,
-      etd: q.etd,
-      eta: q.eta,
-      bookingNo: q.bookingNo || '',
-      shipmentNo: q.shipmentNo || '',
-      blNo: q.blNo || (q.bookingNo ? `BL-${q.bookingNo}` : ''),
-      shipmentMode: q.shipmentMode || `${q.containerCount} X ${q.containerSize || "40' HC"}`,
-      freightTerm: (q.freightTerm || '').includes('COLLECT') ? 'COLLECT' : 'PREPAID',
-      exchangeRate: q.exchangeRate || 155.0,
-      containerCount: q.containerCount || 1,
-      containerSize: q.containerSize || "40' HC",
-      containerNumbers: q.containerNumbers || '',
-      linkedBookingId: q.linkedBookingId,
-      linkedQuotationId: q.id,
-      quotationNo: q.quotationNo,
-      amountReceivedJpy: 0,
-      remarks: `FROM AGREED QUOTATION ${q.quotationNo}${q.remarks ? ` · ${q.remarks}` : ''}`,
-    }));
-    setItems(
-      (q.sellingItems || []).map((item, idx) => ({
-        ...item,
-        id: `item-${Date.now()}-${idx}`,
-      }))
-    );
-  };
-
   const applyBookingData = (booking: BookingConfirmation) => {
     const randomNum = Math.floor(100000 + Math.random() * 900000);
     const today = getLocalIsoDate();
@@ -437,11 +374,6 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
     const matchedCustomer = customers.find(
       (c) => c.name.toLowerCase() === booking.customerCompany.toLowerCase()
-    );
-    const matchedQuote = availableQuotations.find(
-      (q) =>
-        (q.linkedBookingId && q.linkedBookingId === booking.id) ||
-        (q.bookingNo && q.bookingNo.toUpperCase() === booking.bookingNumber.toUpperCase())
     );
 
     setFormData((prev) => ({
@@ -464,29 +396,17 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       etd: booking.etd,
       eta: booking.eta,
       bookingNo: booking.bookingNumber,
-      shipmentNo: booking.shipmentNo || matchedQuote?.shipmentNo || '',
-      blNo: booking.blNo || matchedQuote?.blNo || `BL-${booking.bookingNumber}`,
+      shipmentNo: booking.shipmentNo || '',
+      blNo: booking.blNo || `BL-${booking.bookingNumber}`,
       shipmentMode: `${parsedCount} X ${parsedSize}`,
       freightTerm: (booking.freightTerm || '').includes('COLLECT') ? 'COLLECT' : 'PREPAID',
-      exchangeRate: matchedQuote?.exchangeRate || 155.0,
+      exchangeRate: 155.0,
       containerCount: parsedCount,
       containerSize: parsedSize,
       containerNumbers: parsedNumbers,
       linkedBookingId: booking.id,
-      linkedQuotationId: matchedQuote?.id || prev.linkedQuotationId,
-      quotationNo: matchedQuote?.quotationNo || prev.quotationNo,
       remarks: `SHIPPER: ${booking.shipperCompany || 'AS ACTUAL'} · COMMODITY: ${booking.commodity}`,
     }));
-
-    if (matchedQuote && matchedQuote.sellingItems.length > 0 && items.length === 0) {
-      setItems(
-        matchedQuote.sellingItems.map((it, idx) => ({
-          ...it,
-          id: `item-${Date.now()}-${idx}`,
-        }))
-      );
-      return;
-    }
 
     if (items.length === 0) {
       setItems([
@@ -624,20 +544,30 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
     setFormData((prev) => ({ ...prev, invoiceNo: `YTL-FI-${randomNum}` }));
   };
 
-  const handleAddCostItem = (category = 'Shipping Line Ocean Freight') => {
+  const handleAddCostItem = (
+    category = 'Shipping Line Ocean Freight',
+    isPenaltyOrExtra = false,
+    currency: 'USD' | 'JPY' | 'EURO' = 'JPY'
+  ) => {
     setIsDirty(true);
     const seedAmount =
-      actualCostItems.length === 0 && directActualCostJpy > 0 ? directActualCostJpy : 0;
+      actualCostItems.length === 0 && directActualCostJpy > 0 && currency === 'JPY'
+        ? directActualCostJpy
+        : 0;
+    const fxRate = currency === 'JPY' ? 1 : (formData.exchangeRate || 155);
     const newItem: QuotationCostItem = {
-      id: `aci-${Date.now()}`,
+      id: `aci-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       category,
       description: '',
       supplierName: formData.shippingCompany || '',
-      currency: 'JPY',
+      currency,
+      exchangeRate: fxRate,
       unitCost: seedAmount,
       quantity: 1,
       taxRate: 0,
       lineCostJpy: seedAmount,
+      isPenaltyOrExtra,
+      costDate: getLocalIsoDate(),
     };
     setActualCostItems((prev) => [...prev, newItem]);
     if (seedAmount > 0) setDirectActualCostJpy(0);
@@ -651,7 +581,15 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
     setIsDirty(true);
     setActualCostItems((prev) => {
       const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: value };
+      const next = { ...updated[index], [field]: value };
+      if (field === 'currency') {
+        if (value === 'JPY') {
+          next.exchangeRate = 1;
+        } else if (!next.exchangeRate || next.exchangeRate <= 1) {
+          next.exchangeRate = formData.exchangeRate || 155;
+        }
+      }
+      updated[index] = next;
       return updated;
     });
   };
@@ -659,28 +597,6 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   const handleRemoveCostItem = (index: number) => {
     setIsDirty(true);
     setActualCostItems((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleImportLinkedShippingCost = () => {
-    if (matchedBookingShippingPayments.length === 0) return;
-    setIsDirty(true);
-    const imported: QuotationCostItem[] = matchedBookingShippingPayments.map((p, idx) => ({
-      id: `aci-sl-${Date.now()}-${idx}`,
-      category: 'Shipping Line Ocean Freight',
-      description: `${p.shippingLineName} (${p.paymentRefNo}) · ${p.containerDetails || 'Carrier Payable'}`,
-      supplierName: p.shippingLineName,
-      currency: 'JPY',
-      unitCost: Math.max(0, Math.round(p.payableAmountJpy || 0)),
-      quantity: 1,
-      taxRate: 0,
-      lineCostJpy: Math.max(0, Math.round(p.payableAmountJpy || 0)),
-    }));
-    setActualCostItems(imported);
-    setDirectActualCostJpy(0);
-    setFormData((prev) => ({
-      ...prev,
-      linkedShippingPaymentId: matchedBookingShippingPayments[0].id,
-    }));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -698,37 +614,36 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       ),
     }));
 
-    const finalCostItems = actualCostItems.map((ci) => ({
-      ...ci,
-      lineCostJpy: calculateLineTotal(
-        ci.currency,
-        ci.unitCost,
-        ci.quantity,
-        ci.taxRate,
-        rate
-      ),
-    }));
-
     const subTotal = finalItems.reduce((acc, cur) => acc + cur.lineTotalJpy, 0);
     const discount = Number(formData.discountJpy) || 0;
     const grandTotal = Math.max(0, subTotal - discount);
-    const finalActualCostJpy =
-      finalCostItems.length > 0
+    const now = new Date().toISOString();
+
+    const finalCostItems = canEditCosting
+      ? actualCostItems.map((ci) => ({
+          ...ci,
+          lineCostJpy: computeCostItemJpy(ci, rate),
+        }))
+      : initialData?.actualCostItems || [];
+
+    const finalActualCostJpy = canEditCosting
+      ? finalCostItems.length > 0
         ? finalCostItems.reduce((acc, ci) => acc + ci.lineCostJpy, 0)
-        : Math.max(0, Math.round(directActualCostJpy || 0));
+        : Math.max(0, Math.round(directActualCostJpy || 0))
+      : Math.max(0, Math.round(initialData?.actualShippingCostJpy || 0));
+
     const finalNetPL = grandTotal - finalActualCostJpy;
     const finalMarginPct =
       grandTotal > 0 ? Math.round((finalNetPL / grandTotal) * 1000) / 10 : 0;
-    const now = new Date().toISOString();
 
     const received = Math.max(0, Math.min(grandTotal, Number(formData.amountReceivedJpy) || 0));
     const hasCostInfo = finalCostItems.length > 0 || finalActualCostJpy > 0;
     const fallbackInvoiceNo = `YTL-FI-${Math.floor(100000 + Math.random() * 900000)}`;
     const resolvedInvoiceNo = (formData.invoiceNo || '').trim() || fallbackInvoiceNo;
-    const resolvedLinkedShippingPaymentId =
-      formData.linkedShippingPaymentId || matchedBookingShippingPayments[0]?.id || '';
-    const resolvedCostUpdatedAt = hasCostInfo
-      ? now
+    const resolvedCostUpdatedAt = canEditCosting
+      ? hasCostInfo
+        ? now
+        : ''
       : initialData?.actualCostUpdatedAt || '';
 
     const draftInvoice: FreightInvoice = {
@@ -765,9 +680,6 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       actualShippingCostJpy: finalActualCostJpy,
       netProfitLossJpy: finalNetPL,
       profitMarginPct: finalMarginPct,
-      ...(resolvedLinkedShippingPaymentId
-        ? { linkedShippingPaymentId: resolvedLinkedShippingPaymentId }
-        : {}),
       ...(resolvedCostUpdatedAt ? { actualCostUpdatedAt: resolvedCostUpdatedAt } : {}),
       createdAt: initialData?.createdAt || now,
       updatedAt: now,
@@ -813,125 +725,91 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
             </button>
           </div>
 
-        {/* Autofill from Booking or Agreed Quotation (Optional — leave blank for manual invoice) */}
-        {(availableBookings.length > 0 || availableQuotations.length > 0) && !initialData && (
+        {/* Autofill from Booking by Booking Number ONLY (Optional — leave blank for manual invoice) */}
+        {availableBookings.length > 0 && !initialData && (
           <div className="px-4 sm:px-6 py-2.5 bg-sky-50 border-b border-sky-100 space-y-1.5 text-xs shrink-0">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {availableQuotations.length > 0 && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-indigo-900 flex items-center gap-1.5 shrink-0">
-                    <Calculator className="w-4 h-4 text-indigo-600" />
-                    From Agreed Quote:
-                  </span>
-                  <select
-                    onChange={(e) => {
-                      const q = availableQuotations.find((x) => x.id === e.target.value);
-                      if (q) {
-                        applyQuotationData(q);
-                        setBookingSearchQuery(q.bookingNo || '');
+            <div ref={bookingSearchRef} className="relative flex items-center justify-between gap-2 max-w-xl">
+              <span className="font-semibold text-sky-900 flex items-center gap-1.5 shrink-0">
+                <Link2 className="w-4 h-4 text-sky-600" />
+                From Booking (Booking No):
+              </span>
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-sky-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={bookingSearchQuery}
+                  onFocus={() => setIsBookingDropdownOpen(true)}
+                  onChange={(e) => {
+                    setBookingSearchQuery(e.target.value.toUpperCase());
+                    setIsBookingDropdownOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (bookingFilteredResults.length > 0) {
+                        const exact =
+                          bookingFilteredResults.find(
+                            (b) =>
+                              b.bookingNumber.toUpperCase() === bookingSearchQuery.trim().toUpperCase()
+                          ) || bookingFilteredResults[0];
+                        applyBookingData(exact);
+                        setBookingSearchQuery(exact.bookingNumber);
+                        setIsBookingDropdownOpen(false);
                         setIsDirty(true);
                       }
+                    }
+                  }}
+                  placeholder="Search Booking No only..."
+                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-sky-300 rounded text-slate-900 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                {bookingSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBookingSearchQuery('');
+                      setIsBookingDropdownOpen(true);
                     }}
-                    className="flex-1 text-xs bg-white border border-indigo-300 rounded px-2.5 py-1.5 text-slate-800 font-medium"
-                    defaultValue=""
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    title="Clear booking search"
                   >
-                    <option value="" disabled>
-                      Select quotation selling price...
-                    </option>
-                    {availableQuotations.map((q) => (
-                      <option key={q.id} value={q.id}>
-                        {q.quotationNo} · {q.customerName} (¥{q.totalSellingJpy.toLocaleString()})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
 
-              {availableBookings.length > 0 && (
-                <div ref={bookingSearchRef} className="relative flex items-center justify-between gap-2">
-                  <span className="font-semibold text-sky-900 flex items-center gap-1.5 shrink-0">
-                    <Link2 className="w-4 h-4 text-sky-600" />
-                    From Booking:
-                  </span>
-                  <div className="relative flex-1">
-                    <Search className="w-3.5 h-3.5 text-sky-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={bookingSearchQuery}
-                      onFocus={() => setIsBookingDropdownOpen(true)}
-                      onChange={(e) => {
-                        setBookingSearchQuery(e.target.value.toUpperCase());
-                        setIsBookingDropdownOpen(true);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          if (bookingFilteredResults.length > 0) {
-                            const exact =
-                              bookingFilteredResults.find(
-                                (b) =>
-                                  b.bookingNumber.toUpperCase() === bookingSearchQuery.trim().toUpperCase()
-                              ) || bookingFilteredResults[0];
-                            applyBookingData(exact);
-                            setBookingSearchQuery(exact.bookingNumber);
+                {isBookingDropdownOpen && (
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-sky-300 rounded-lg shadow-xl z-40 max-h-56 overflow-y-auto divide-y divide-slate-100">
+                    {bookingFilteredResults.length === 0 ? (
+                      <div className="px-3 py-2.5 text-[11px] text-slate-500 italic">
+                        No booking found matching Booking No &ldquo;{bookingSearchQuery}&rdquo;. You can still enter a manual invoice below.
+                      </div>
+                    ) : (
+                      bookingFilteredResults.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => {
+                            applyBookingData(b);
+                            setBookingSearchQuery(b.bookingNumber);
                             setIsBookingDropdownOpen(false);
                             setIsDirty(true);
-                          }
-                        }
-                      }}
-                      placeholder="Search Booking No only..."
-                      className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-sky-300 rounded text-slate-900 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
-                    />
-                    {bookingSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setBookingSearchQuery('');
-                          setIsBookingDropdownOpen(true);
-                        }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                        title="Clear booking search"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-
-                    {isBookingDropdownOpen && (
-                      <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-sky-300 rounded-lg shadow-xl z-40 max-h-56 overflow-y-auto divide-y divide-slate-100">
-                        {bookingFilteredResults.length === 0 ? (
-                          <div className="px-3 py-2.5 text-[11px] text-slate-500 italic">
-                            No booking found matching Booking No &ldquo;{bookingSearchQuery}&rdquo;. You can still enter a manual invoice below.
-                          </div>
-                        ) : (
-                          bookingFilteredResults.map((b) => (
-                            <button
-                              key={b.id}
-                              type="button"
-                              onClick={() => {
-                                applyBookingData(b);
-                                setBookingSearchQuery(b.bookingNumber);
-                                setIsBookingDropdownOpen(false);
-                                setIsDirty(true);
-                              }}
-                              className="w-full text-left px-3 py-2 hover:bg-sky-50 transition-colors flex items-center justify-between gap-2"
-                            >
-                              <span className="font-mono font-bold text-sky-900 text-xs">
-                                {b.bookingNumber}
-                              </span>
-                              <span className="text-[11px] text-slate-500 truncate">
-                                {b.customerCompany} · {b.pod || b.pody}
-                              </span>
-                            </button>
-                          ))
-                        )}
-                      </div>
+                          }}
+                          className="w-full text-left px-3 py-2 hover:bg-sky-50 transition-colors flex items-center justify-between gap-2"
+                        >
+                          <span className="font-mono font-bold text-sky-900 text-xs">
+                            {b.bookingNumber}
+                          </span>
+                          <span className="text-[11px] text-slate-500 truncate">
+                            {b.customerCompany} · {b.pod || b.pody}
+                          </span>
+                        </button>
+                      ))
                     )}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
             <div className="text-[10.5px] text-sky-800/80 font-medium">
-              Optional quick import above (Booking search filters by Booking No only) — or fill fields manually below for a direct invoice.
+              Optional quick import by Booking No — or fill fields manually below for a standalone Freight Invoice.
             </div>
           </div>
         )}
@@ -1791,7 +1669,8 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
             </div>
           </div>
 
-          {/* Section 6: INTERNAL ONLY — Selling Price, Actual Shipping Line Cost & Profit/Loss Analysis */}
+          {/* Section 6: INTERNAL ONLY — Actual Shipment Cost (USD/JPY + FX + Unplanned Penalties) & Profit/Loss */}
+          {(canViewProfitLoss || canEditCosting) && (
           <div
             id="internal-costing-section"
             ref={costingSectionRef}
@@ -1810,44 +1689,63 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   )}
                 </div>
                 <h4 className="text-sm font-extrabold text-slate-900 mt-1.5">
-                  A. Selling Price, B. Actual Shipping Line Cost &amp; Profit / Loss
+                  Actual Cost Entry (Ocean Freight, Drayage, Penalties) &amp; Profit / Loss
                 </h4>
                 <p className="text-[11px] text-slate-600">
-                  Enter actual charges billed by the shipping line. Provisional/unconfirmed quotations are never treated as actual costs.
+                  Add or update actual costs anytime — describe any cost head manually, pick USD or JPY with its own Exchange Rate, and add future unplanned costs like drayage or penalties.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => handleAddCostItem('Shipping Line Ocean Freight')}
-                className="px-3 py-1.5 text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 rounded-lg border border-amber-400 flex items-center gap-1 shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" /> Add Carrier Cost Line
-              </button>
-            </div>
-
-            {/* Linked Shipping Line Payment Helper Banner */}
-            {matchedBookingShippingPayments.length > 0 && (
-              <div className="bg-sky-50 border border-sky-300 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 text-sky-950">
-                  <Anchor className="w-4 h-4 text-sky-700 shrink-0" />
-                  <div>
-                    <span className="font-bold">
-                      Linked Shipping Line Payment ({matchedBookingShippingPayments.map((p) => p.paymentRefNo).join(', ')}):
-                    </span>{' '}
-                    <span className="font-mono font-extrabold text-sky-900">
-                      ¥{linkedShippingPayableTotalJpy.toLocaleString()}
-                    </span>{' '}
-                    <span className="text-slate-600">
-                      ({matchedBookingShippingPayments[0].shippingLineName})
-                    </span>
-                  </div>
-                </div>
+              {canEditCosting && (
                 <button
                   type="button"
-                  onClick={handleImportLinkedShippingCost}
-                  className="px-3 py-1.5 text-[11px] font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shrink-0"
+                  onClick={() => handleAddCostItem('Shipping Line Ocean Freight', false, 'USD')}
+                  className="px-3 py-1.5 text-xs font-bold text-amber-950 bg-amber-200 hover:bg-amber-300 rounded-lg border border-amber-400 flex items-center gap-1 shrink-0"
                 >
-                  Import Linked SL Cost
+                  <Plus className="w-3.5 h-3.5" /> Add Cost Line
+                </button>
+              )}
+            </div>
+
+            {/* 1-Click Quick-Add Buttons for Common & Unplanned Future Costs */}
+            {canEditCosting && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10.5px] font-bold uppercase text-slate-600 mr-1">
+                  Quick Add:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleAddCostItem('Shipping Line Ocean Freight', false, 'USD')}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-sky-100 hover:bg-sky-200 text-sky-900 border border-sky-300 rounded-lg"
+                >
+                  + Ocean Freight (USD)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAddCostItem('Drayage / Inland Trucking', false, 'JPY')}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-lg"
+                >
+                  + Drayage
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAddCostItem('Detention / Demurrage / Penalty', true, 'JPY')}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300 rounded-lg flex items-center gap-1"
+                >
+                  <AlertTriangle className="w-3 h-3" /> + Detention / Penalty
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAddCostItem('THC & Port Charges', false, 'JPY')}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-lg"
+                >
+                  + THC / Local
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAddCostItem('', false, 'JPY')}
+                  className="px-2.5 py-1 text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 rounded-lg"
+                >
+                  + Custom Cost Head
                 </button>
               </div>
             )}
@@ -1857,10 +1755,10 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
               <div className="bg-white border border-amber-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1">
-                    Actual Shipping Line Cost (Total JPY)
+                    Quick Total Actual Cost (JPY)
                   </label>
                   <p className="text-[11px] text-slate-500">
-                    Enter total actual carrier cost directly, or click <strong>Add Carrier Cost Line</strong> for USD/JPY itemized breakdown.
+                    Enter a flat JPY total here, or use the <strong>Quick Add</strong> buttons above for USD/JPY itemized costs, exchange rates, drayage &amp; penalties.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1868,137 +1766,206 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    disabled={!canEditCosting}
                     value={directActualCostJpy || ''}
                     onChange={(e) => {
                       setIsDirty(true);
                       setDirectActualCostJpy(Math.max(0, parseInt(e.target.value, 10) || 0));
                     }}
                     placeholder="0"
-                    className="w-full px-3 py-2 text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500"
+                    className="w-full px-3 py-2 text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
                   />
                 </div>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {computedActualCostItems.map((ci, idx) => (
                   <div
                     key={ci.id}
-                    className="bg-white border border-amber-200 rounded-lg p-2.5 grid grid-cols-12 gap-2 items-end text-xs"
+                    className={`border rounded-xl p-3 space-y-2 text-xs ${
+                      ci.isPenaltyOrExtra
+                        ? 'bg-rose-50/50 border-rose-300'
+                        : 'bg-white border-amber-200'
+                    }`}
                   >
-                    <div className="col-span-12 sm:col-span-3">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                        Carrier Cost Category
-                      </label>
-                      <input
-                        type="text"
-                        list={`aci-cat-${idx}`}
-                        value={ci.category}
-                        onChange={(e) => handleCostItemChange(idx, 'category', e.target.value)}
-                        placeholder="Ocean Freight Cost"
-                        className="w-full px-2 py-1.5 border border-slate-300 rounded font-semibold"
-                      />
-                      <datalist id={`aci-cat-${idx}`}>
-                        {ACTUAL_COST_CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat} />
-                        ))}
-                      </datalist>
-                    </div>
+                    <div className="grid grid-cols-12 gap-2 items-end">
+                      <div className="col-span-12 sm:col-span-3">
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                          Cost Head (Manual Describe) *
+                        </label>
+                        <input
+                          type="text"
+                          list={`aci-cat-${idx}`}
+                          disabled={!canEditCosting}
+                          value={ci.category}
+                          onChange={(e) => handleCostItemChange(idx, 'category', e.target.value)}
+                          placeholder="e.g. Drayage / Detention / Ocean Freight"
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white font-semibold disabled:opacity-60"
+                        />
+                        <datalist id={`aci-cat-${idx}`}>
+                          {ACTUAL_COST_CATEGORIES.map((cat) => (
+                            <option key={cat} value={cat} />
+                          ))}
+                        </datalist>
+                      </div>
 
-                    <div className="col-span-12 sm:col-span-3">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                        Description / Carrier Ref
-                      </label>
-                      <input
-                        type="text"
-                        value={ci.description}
-                        onChange={(e) => handleCostItemChange(idx, 'description', e.target.value)}
-                        placeholder="Carrier bill details"
-                        className="w-full px-2 py-1.5 border border-slate-300 rounded"
-                      />
-                    </div>
+                      <div className="col-span-12 sm:col-span-3">
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                          Notes / Bill Ref / Reason
+                        </label>
+                        <input
+                          type="text"
+                          disabled={!canEditCosting}
+                          value={ci.description}
+                          onChange={(e) => handleCostItemChange(idx, 'description', e.target.value)}
+                          placeholder="e.g. Extra port storage / carrier bill #"
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white disabled:opacity-60"
+                        />
+                      </div>
 
-                    <div className="col-span-4 sm:col-span-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                        Curr
-                      </label>
-                      <select
-                        value={ci.currency}
-                        onChange={(e) =>
-                          handleCostItemChange(idx, 'currency', e.target.value as 'USD' | 'JPY' | 'EURO')
-                        }
-                        className="w-full px-1 py-1.5 border border-slate-300 rounded font-mono font-bold"
-                      >
-                        <option value="USD">USD</option>
-                        <option value="JPY">JPY</option>
-                        <option value="EURO">EUR</option>
-                      </select>
-                    </div>
+                      <div className="col-span-4 sm:col-span-1">
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                          Curr
+                        </label>
+                        <select
+                          disabled={!canEditCosting}
+                          value={ci.currency}
+                          onChange={(e) =>
+                            handleCostItemChange(idx, 'currency', e.target.value as 'USD' | 'JPY' | 'EURO')
+                          }
+                          className="w-full px-1 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold disabled:opacity-60"
+                        >
+                          <option value="USD">USD</option>
+                          <option value="JPY">JPY</option>
+                          <option value="EURO">EUR</option>
+                        </select>
+                      </div>
 
-                    <div className="col-span-4 sm:col-span-2">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                        Unit Cost
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={ci.unitCost}
-                        onChange={(e) =>
-                          handleCostItemChange(idx, 'unitCost', parseFloat(e.target.value) || 0)
-                        }
-                        className="w-full px-2 py-1.5 border border-slate-300 rounded font-mono font-semibold"
-                      />
-                    </div>
+                      <div className="col-span-4 sm:col-span-1">
+                        <label className="block text-[10px] font-bold text-sky-800 uppercase mb-0.5">
+                          FX Rate
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          disabled={!canEditCosting || ci.currency === 'JPY'}
+                          value={
+                            ci.currency === 'JPY'
+                              ? 1
+                              : (ci.exchangeRate ?? formData.exchangeRate ?? 155)
+                          }
+                          onChange={(e) =>
+                            handleCostItemChange(
+                              idx,
+                              'exchangeRate',
+                              parseFloat(e.target.value) || 0
+                            )
+                          }
+                          title="Actual Exchange Rate for this cost item"
+                          className={`w-full px-1.5 py-1.5 border rounded font-mono font-bold ${
+                            ci.currency === 'JPY'
+                              ? 'border-slate-200 bg-slate-100 text-slate-400'
+                              : 'border-sky-300 bg-sky-50/50 text-sky-950'
+                          }`}
+                        />
+                      </div>
 
-                    <div className="col-span-2 sm:col-span-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                        Qty
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        min="1"
-                        value={ci.quantity ?? 1}
-                        onChange={(e) =>
-                          handleCostItemChange(idx, 'quantity', parseFloat(e.target.value) || 1)
-                        }
-                        className="w-full px-1.5 py-1.5 border border-slate-300 rounded font-mono text-center"
-                      />
-                    </div>
+                      <div className="col-span-4 sm:col-span-2">
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                          Amount ({ci.currency})
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="0"
+                          disabled={!canEditCosting}
+                          value={ci.unitCost}
+                          onChange={(e) =>
+                            handleCostItemChange(idx, 'unitCost', parseFloat(e.target.value) || 0)
+                          }
+                          className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white font-mono font-semibold disabled:opacity-60"
+                        />
+                      </div>
 
-                    <div className="col-span-2 sm:col-span-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                        Tax
-                      </label>
-                      <select
-                        value={ci.taxRate || 0}
-                        onChange={(e) =>
-                          handleCostItemChange(idx, 'taxRate', parseInt(e.target.value, 10) || 0)
-                        }
-                        className="w-full px-1 py-1.5 border border-slate-300 rounded font-mono"
-                      >
-                        <option value="0">0%</option>
-                        <option value="10">10%</option>
-                      </select>
-                    </div>
+                      <div className="col-span-3 sm:col-span-1">
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                          Qty
+                        </label>
+                        <input
+                          type="number"
+                          step="any"
+                          min="1"
+                          disabled={!canEditCosting}
+                          value={ci.quantity ?? 1}
+                          onChange={(e) =>
+                            handleCostItemChange(idx, 'quantity', parseFloat(e.target.value) || 1)
+                          }
+                          className="w-full px-1.5 py-1.5 border border-slate-300 rounded bg-white font-mono text-center disabled:opacity-60"
+                        />
+                      </div>
 
-                    <div className="col-span-10 sm:col-span-1 text-right">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                        JPY
-                      </label>
-                      <div className="font-mono font-bold text-slate-900 py-1.5">
-                        ¥{ci.lineCostJpy.toLocaleString()}
+                      <div className="col-span-9 sm:col-span-1 text-right">
+                        <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
+                          JPY Cost
+                        </label>
+                        <div className="font-mono font-extrabold text-slate-900 py-1.5 bg-slate-50 px-1.5 rounded border border-slate-200 tabular-nums">
+                          ¥{ci.lineCostJpy.toLocaleString()}
+                        </div>
                       </div>
                     </div>
 
-                    <div className="col-span-2 sm:col-span-12 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveCostItem(idx)}
-                        className="text-[11px] text-rose-600 hover:text-rose-800 flex items-center gap-1 font-semibold"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" /> Remove Cost Line
-                      </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase">Tax:</span>
+                          <select
+                            disabled={!canEditCosting}
+                            value={ci.taxRate || 0}
+                            onChange={(e) =>
+                              handleCostItemChange(idx, 'taxRate', parseInt(e.target.value, 10) || 0)
+                            }
+                            className="px-1.5 py-0.5 border border-slate-300 rounded bg-white font-mono text-[11px]"
+                          >
+                            <option value="0">0%</option>
+                            <option value="10">10%</option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <span className="text-[10px] font-bold text-slate-500 uppercase">Date:</span>
+                          <input
+                            type="date"
+                            disabled={!canEditCosting}
+                            value={ci.costDate || ''}
+                            onChange={(e) => handleCostItemChange(idx, 'costDate', e.target.value)}
+                            className="px-1.5 py-0.5 border border-slate-300 rounded bg-white font-mono text-[11px]"
+                          />
+                        </div>
+
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer font-semibold text-rose-800">
+                          <input
+                            type="checkbox"
+                            disabled={!canEditCosting}
+                            checked={Boolean(ci.isPenaltyOrExtra)}
+                            onChange={(e) =>
+                              handleCostItemChange(idx, 'isPenaltyOrExtra', e.target.checked)
+                            }
+                            className="rounded border-rose-300 text-rose-600 focus:ring-rose-500"
+                          />
+                          <span>Unplanned / Penalty / Extra Cost</span>
+                        </label>
+                      </div>
+
+                      {canEditCosting && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCostItem(idx)}
+                          className="text-[11px] text-rose-600 hover:text-rose-800 flex items-center gap-1 font-semibold"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Remove
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -2006,67 +1973,79 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
             )}
 
             {/* Live Selling vs Actual Cost vs Net Profit / Loss Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              <div className="bg-white border border-sky-200 rounded-lg p-3">
-                <div className="text-[10px] font-bold uppercase text-sky-800">
-                  A. Selling Price (Customer)
+            {canViewProfitLoss ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div className="bg-white border border-sky-200 rounded-lg p-3">
+                  <div className="text-[10px] font-bold uppercase text-sky-800">
+                    A. Selling Price (Customer)
+                  </div>
+                  <div className="text-lg font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                    ¥{liveSellingJpy.toLocaleString()}
+                  </div>
+                  <div className="text-[10px] text-slate-500">Synced automatically from Grand Total</div>
                 </div>
-                <div className="text-lg font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
-                  ¥{liveSellingJpy.toLocaleString()}
-                </div>
-                <div className="text-[10px] text-slate-500">Synced automatically from Grand Total</div>
-              </div>
 
-              <div className="bg-white border border-amber-300 rounded-lg p-3">
-                <div className="text-[10px] font-bold uppercase text-amber-800">
-                  B. Actual Shipping Line Cost
+                <div className="bg-white border border-amber-300 rounded-lg p-3">
+                  <div className="text-[10px] font-bold uppercase text-amber-800">
+                    B. Total Actual Cost
+                  </div>
+                  <div className="text-lg font-mono font-extrabold text-amber-950 mt-0.5 tabular-nums">
+                    ¥{resolvedActualCostJpy.toLocaleString()}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    {actualCostItems.length > 0
+                      ? `${actualCostItems.length} cost item(s)`
+                      : resolvedActualCostJpy > 0
+                      ? 'Direct flat cost amount'
+                      : 'Not entered yet'}
+                  </div>
                 </div>
-                <div className="text-lg font-mono font-extrabold text-amber-950 mt-0.5 tabular-nums">
-                  ¥{resolvedActualCostJpy.toLocaleString()}
-                </div>
-                <div className="text-[10px] text-slate-500">
-                  {actualCostItems.length > 0
-                    ? `${actualCostItems.length} carrier cost item(s)`
-                    : resolvedActualCostJpy > 0
-                    ? 'Direct carrier cost amount'
-                    : 'Not entered yet'}
-                </div>
-              </div>
 
-              <div
-                className={`border-2 rounded-lg p-3 ${
-                  liveNetProfitLossJpy >= 0
-                    ? 'bg-emerald-50 border-emerald-400'
-                    : 'bg-rose-50 border-rose-400'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`text-[10px] font-extrabold uppercase ${
-                      liveNetProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-800'
-                    }`}
-                  >
-                    C. Net {liveNetProfitLossJpy >= 0 ? 'Profit' : 'Loss'}
-                  </span>
-                  {liveNetProfitLossJpy >= 0 ? (
-                    <TrendingUp className="w-4 h-4 text-emerald-700" />
-                  ) : (
-                    <TrendingDown className="w-4 h-4 text-rose-700" />
-                  )}
-                </div>
                 <div
-                  className={`text-lg font-mono font-extrabold mt-0.5 tabular-nums ${
-                    liveNetProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                  className={`border-2 rounded-lg p-3 ${
+                    liveNetProfitLossJpy >= 0
+                      ? 'bg-emerald-50 border-emerald-400'
+                      : 'bg-rose-50 border-rose-400'
                   }`}
                 >
-                  {liveNetProfitLossJpy >= 0 ? '+' : '-'}¥{Math.abs(liveNetProfitLossJpy).toLocaleString()}
-                </div>
-                <div className="text-[10px] font-semibold text-slate-600">
-                  Margin: {liveProfitMarginPct}% · Selling − Actual Cost
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={`text-[10px] font-extrabold uppercase ${
+                        liveNetProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-800'
+                      }`}
+                    >
+                      C. Net {liveNetProfitLossJpy >= 0 ? 'Profit' : 'Loss'}
+                    </span>
+                    {liveNetProfitLossJpy >= 0 ? (
+                      <TrendingUp className="w-4 h-4 text-emerald-700" />
+                    ) : (
+                      <TrendingDown className="w-4 h-4 text-rose-700" />
+                    )}
+                  </div>
+                  <div
+                    className={`text-lg font-mono font-extrabold mt-0.5 tabular-nums ${
+                      liveNetProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                    }`}
+                  >
+                    {liveNetProfitLossJpy >= 0 ? '+' : '-'}¥{Math.abs(liveNetProfitLossJpy).toLocaleString()}
+                  </div>
+                  <div className="text-[10px] font-semibold text-slate-600">
+                    Margin: {liveProfitMarginPct}% · Selling − Actual Cost
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="bg-white border border-amber-300 rounded-lg p-3 flex items-center justify-between text-xs">
+                <span className="font-bold text-amber-900">
+                  Total Actual Cost Entered:
+                </span>
+                <span className="font-mono font-extrabold text-base text-amber-950">
+                  ¥{resolvedActualCostJpy.toLocaleString()}
+                </span>
+              </div>
+            )}
           </div>
+          )}
           </div>
 
           {/* Actions Sticky Footer */}

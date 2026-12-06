@@ -356,14 +356,17 @@ export type QuotationMethod = 'REFERENCE' | 'CONFIRMED_BOOKING';
 
 export interface QuotationCostItem {
   id: string;
-  category: string; // Ocean Freight Cost, THC Cost, Trucking/Drayage, Customs, Doc Cost, Other
+  category: string; // Manual Cost Head: Ocean Freight, Drayage, Detention/Penalty, THC, Doc Cost, etc.
   description: string;
   supplierName?: string;
   currency: 'USD' | 'JPY' | 'EURO';
+  exchangeRate?: number; // Independent FX rate for USD/EURO cost items
   unitCost: number;
   quantity?: number | null;
   taxRate: number; // 0 or 10
   lineCostJpy: number;
+  isPenaltyOrExtra?: boolean; // Unplanned extra / penalty / detention / demurrage flag
+  costDate?: string; // Incurred date (YYYY-MM-DD)
 }
 
 export interface QuotationStatusHistoryEntry {
@@ -494,6 +497,20 @@ export interface ShippingLinePayment {
 
 export type UserRole = 'ADMIN' | 'STAFF';
 
+export interface UserPermissions {
+  viewDashboard: boolean;
+  viewBookings: boolean;
+  viewQuotations: boolean;
+  viewInvoices: boolean;
+  viewCustomerPayments: boolean;
+  viewCustomers: boolean;
+  viewKyc: boolean;
+  viewMasters: boolean;
+  viewProfitLoss: boolean; // View Selling, Actual Cost, Net P&L, Owner Simple View & Team PDF
+  editInvoiceCosting: boolean; // Add/edit internal actual shipping line costs & penalties
+  canExportExcel: boolean; // Admin-controlled permission to download any .xlsx Excel file
+}
+
 export interface AppUser {
   id: string;
   userId: string; // Login ID / Email e.g. admin or staff@ytandl.co.jp
@@ -502,6 +519,7 @@ export interface AppUser {
   role: UserRole;
   department?: string;
   status: 'ACTIVE' | 'DISABLED';
+  permissions?: UserPermissions;
   createdAt: string;
   lastLoginAt?: string;
 }
@@ -521,7 +539,6 @@ export type ActiveTab =
   | 'quotations'
   | 'invoices'
   | 'customerPayments'
-  | 'shippingPayments'
   | 'customers'
   | 'kyc'
   | 'masters'
