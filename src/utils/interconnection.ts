@@ -40,6 +40,48 @@ export function getQuotationTermsArray(
   return [...DEFAULT_QUOTATION_TERMS];
 }
 
+export function roundUsd(value: number): number {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+/**
+ * Returns true when a Freight Invoice is configured in USD-only mode
+ * (Exchange Rate left blank / <= 0, or explicitly marked invoiceCurrency === 'USD').
+ */
+export function isUsdOnlyInvoice(
+  inv?: Pick<FreightInvoice, 'invoiceCurrency' | 'exchangeRate'> | null
+): boolean {
+  if (!inv) return false;
+  if (inv.invoiceCurrency === 'USD') return true;
+  return !(Number(inv.exchangeRate) > 0);
+}
+
+export function formatInvoiceAmount(
+  amount: number,
+  currency: 'JPY' | 'USD' = 'JPY'
+): string {
+  const safe = Number(amount) || 0;
+  if (currency === 'USD') {
+    return `$${safe.toLocaleString(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+  return `¥${Math.round(safe).toLocaleString()}`;
+}
+
+export function formatInvoiceCreatedDateTime(isoString?: string): string {
+  if (!isoString) return '';
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return '';
+  const yr = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const dy = String(d.getDate()).padStart(2, '0');
+  const hr = String(d.getHours()).padStart(2, '0');
+  const mn = String(d.getMinutes()).padStart(2, '0');
+  return `${yr}-${mo}-${dy} ${hr}:${mn}`;
+}
+
 /**
  * Calculates JPY cost for a single Freight Invoice Actual Cost line item,
  * using the cost item's own exchangeRate when USD/EURO (or falling back to invoice exchangeRate).
@@ -56,6 +98,22 @@ export function computeCostItemJpy(
   }
   const fx = item.exchangeRate && item.exchangeRate > 0 ? item.exchangeRate : (fallbackRate > 0 ? fallbackRate : 155);
   return Math.round(base * fx * taxMultiplier);
+}
+
+/**
+ * Calculates USD cost for a single Freight Invoice Actual Cost line item when the invoice is USD-only.
+ */
+export function computeCostItemUsd(
+  item: Pick<QuotationCostItem, 'currency' | 'exchangeRate' | 'unitCost' | 'quantity' | 'taxRate'>
+): number {
+  const qty = item.quantity === undefined || item.quantity === null || item.quantity === 0 ? 1 : item.quantity;
+  const base = Number(item.unitCost || 0) * qty;
+  const taxMultiplier = 1 + (Number(item.taxRate || 0) / 100);
+  if (item.currency === 'JPY') {
+    const fx = item.exchangeRate && item.exchangeRate > 1 ? item.exchangeRate : 155;
+    return roundUsd((base * taxMultiplier) / fx);
+  }
+  return roundUsd(base * taxMultiplier);
 }
 
 export interface DeadlineInfo {
@@ -133,15 +191,88 @@ export function getDeadlineInfo(dueDate?: string, isPaid?: boolean): DeadlineInf
 export type CustomerPaymentDisplayStatus = 'Paid' | 'Partially Paid' | 'Pending' | 'Overdue';
 
 export interface CustomerInvoiceFinance {
+  currency: 'USD' | 'JPY';
+  isUsdInvoice: boolean;
+  totalAmount: number;
+  receivedAmount: number;
+  outstandingAmount: number;
   totalJpy: number;
   receivedJpy: number;
   outstandingJpy: number;
+  totalUsd: number;
+  receivedUsd: number;
+  outstandingUsd: number;
   displayStatus: CustomerPaymentDisplayStatus;
   invoiceStatus: InvoiceStatus;
   deadlineInfo: DeadlineInfo;
 }
 
 export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvoiceFinance {
+  const isUsdInvoice = isUsdOnlyInvoice(inv);
+  const currency: 'USD' | 'JPY' = isUsdInvoice ? 'USD' : 'JPY';
+
+  if (isUsdInvoice) {
+    const rawTotalUsd =
+      typeof inv.grandTotalUsd === 'number'
+        ? inv.grandTotalUsd
+        : inv.items.reduce((sum, item) => {
+            if (item.currency === 'JPY') return sum;
+            const qty = !item.quantity || Number(item.quantity) <= 0 ? 1 : Number(item.quantity);
+            return sum + roundUsd(item.unitPrice * qty * (1 + (item.taxRate || 0) / 100));
+          }, 0) - (inv.discountUsd || 0);
+    const totalAmount = roundUsd(Math.max(0, rawTotalUsd));
+    let receivedAmount =
+      typeof inv.amountReceivedUsd === 'number'
+        ? roundUsd(Math.max(0, inv.amountReceivedUsd))
+        : inv.status === 'PAID'
+        ? totalAmount
+        : 0;
+
+    if (receivedAmount > totalAmount && totalAmount > 0) {
+      receivedAmount = totalAmount;
+    }
+
+    const outstandingAmount = roundUsd(Math.max(0, totalAmount - receivedAmount));
+    const isPaid =
+      (totalAmount > 0 && outstandingAmount <= 0.005) ||
+      (inv.status === 'PAID' && receivedAmount >= totalAmount);
+    const deadlineInfo = getDeadlineInfo(inv.paymentDueDate, isPaid);
+
+    let displayStatus: CustomerPaymentDisplayStatus = 'Pending';
+    let invoiceStatus: InvoiceStatus = 'UNPAID';
+
+    if (isPaid) {
+      displayStatus = 'Paid';
+      invoiceStatus = 'PAID';
+    } else if (deadlineInfo.isOverdue || inv.status === 'OVERDUE') {
+      displayStatus = 'Overdue';
+      invoiceStatus = 'OVERDUE';
+    } else if (receivedAmount > 0) {
+      displayStatus = 'Partially Paid';
+      invoiceStatus = 'PARTIAL';
+    } else {
+      displayStatus = 'Pending';
+      invoiceStatus = 'UNPAID';
+    }
+
+    return {
+      currency,
+      isUsdInvoice: true,
+      totalAmount,
+      receivedAmount,
+      outstandingAmount,
+      totalJpy: 0,
+      receivedJpy: 0,
+      outstandingJpy: 0,
+      totalUsd: totalAmount,
+      receivedUsd: receivedAmount,
+      outstandingUsd: outstandingAmount,
+      displayStatus,
+      invoiceStatus,
+      deadlineInfo,
+    };
+  }
+
   const totalJpy = Math.max(0, Math.round(inv.grandTotalJpy || 0));
   let receivedJpy =
     typeof inv.amountReceivedJpy === 'number'
@@ -177,9 +308,17 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
   }
 
   return {
+    currency: 'JPY',
+    isUsdInvoice: false,
+    totalAmount: totalJpy,
+    receivedAmount: receivedJpy,
+    outstandingAmount: outstandingJpy,
     totalJpy,
     receivedJpy,
     outstandingJpy,
+    totalUsd: 0,
+    receivedUsd: 0,
+    outstandingUsd: 0,
     displayStatus,
     invoiceStatus,
     deadlineInfo,
@@ -187,9 +326,17 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
 }
 
 export interface InvoiceProfitLoss {
+  currency: 'USD' | 'JPY';
+  isUsdInvoice: boolean;
+  sellingAmount: number;
+  actualCostAmount: number;
+  netProfitLossAmount: number;
   sellingJpy: number;
   actualCostJpy: number;
   netProfitLossJpy: number;
+  sellingUsd: number;
+  actualCostUsd: number;
+  netProfitLossUsd: number;
   marginPct: number;
   isProfit: boolean;
   isLoss: boolean;
@@ -204,8 +351,58 @@ export interface InvoiceProfitLoss {
  * Quotations are completely standalone and never linked to costing or P&L.
  */
 export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss {
-  const sellingJpy = Math.max(0, Math.round(inv.grandTotalJpy || 0));
+  const isUsdInvoice = isUsdOnlyInvoice(inv);
   const costItems = Array.isArray(inv.actualCostItems) ? inv.actualCostItems : [];
+  const extraOrPenaltyCount = costItems.filter((ci) => Boolean(ci.isPenaltyOrExtra)).length;
+
+  if (isUsdInvoice) {
+    const fin = computeCustomerInvoiceFinance(inv);
+    const sellingUsd = fin.totalUsd;
+    const itemsTotalUsd = costItems.reduce(
+      (sum, item) => sum + Math.max(0, computeCostItemUsd(item)),
+      0
+    );
+    const hasExplicitInvoiceCost =
+      Boolean(inv.actualCostUpdatedAt) ||
+      costItems.length > 0 ||
+      (typeof inv.actualShippingCostUsd === 'number' && inv.actualShippingCostUsd > 0);
+
+    let actualCostUsd = 0;
+    let costSource: InvoiceProfitLoss['costSource'] = 'NONE';
+    if (costItems.length > 0) {
+      actualCostUsd = roundUsd(itemsTotalUsd);
+      costSource = 'INVOICE_COST';
+    } else if (hasExplicitInvoiceCost) {
+      actualCostUsd = roundUsd(Math.max(0, inv.actualShippingCostUsd || 0));
+      costSource = 'INVOICE_COST';
+    }
+
+    const netProfitLossUsd = roundUsd(sellingUsd - actualCostUsd);
+    const marginPct =
+      sellingUsd > 0 ? Math.round((netProfitLossUsd / sellingUsd) * 1000) / 10 : 0;
+
+    return {
+      currency: 'USD',
+      isUsdInvoice: true,
+      sellingAmount: sellingUsd,
+      actualCostAmount: actualCostUsd,
+      netProfitLossAmount: netProfitLossUsd,
+      sellingJpy: 0,
+      actualCostJpy: 0,
+      netProfitLossJpy: 0,
+      sellingUsd,
+      actualCostUsd,
+      netProfitLossUsd,
+      marginPct,
+      isProfit: netProfitLossUsd >= 0,
+      isLoss: netProfitLossUsd < 0,
+      hasCostEntered: hasExplicitInvoiceCost,
+      costSource,
+      extraOrPenaltyCount,
+    };
+  }
+
+  const sellingJpy = Math.max(0, Math.round(inv.grandTotalJpy || 0));
   const itemsTotalJpy = costItems.reduce(
     (sum, item) => sum + Math.max(0, Math.round(item.lineCostJpy || 0)),
     0
@@ -230,12 +427,19 @@ export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss
   const netProfitLossJpy = sellingJpy - actualCostJpy;
   const marginPct =
     sellingJpy > 0 ? Math.round((netProfitLossJpy / sellingJpy) * 1000) / 10 : 0;
-  const extraOrPenaltyCount = costItems.filter((ci) => Boolean(ci.isPenaltyOrExtra)).length;
 
   return {
+    currency: 'JPY',
+    isUsdInvoice: false,
+    sellingAmount: sellingJpy,
+    actualCostAmount: actualCostJpy,
+    netProfitLossAmount: netProfitLossJpy,
     sellingJpy,
     actualCostJpy,
     netProfitLossJpy,
+    sellingUsd: 0,
+    actualCostUsd: 0,
+    netProfitLossUsd: 0,
     marginPct,
     isProfit: netProfitLossJpy >= 0,
     isLoss: netProfitLossJpy < 0,
@@ -252,6 +456,14 @@ export interface OverallProfitLossSummary {
   totalLossJpy: number;
   netProfitLossJpy: number;
   overallMarginPct: number;
+  usdInvoiceCount: number;
+  totalRevenueUsd: number;
+  totalCostUsd: number;
+  totalProfitUsd: number;
+  totalLossUsd: number;
+  netProfitLossUsd: number;
+  pendingCustomerUsd: number;
+  collectedCustomerUsd: number;
   confirmedShipmentsCount: number;
   costEnteredCount: number;
   missingCostCount: number;
@@ -274,29 +486,52 @@ export function computeOverallProfitLossSummary(
   let totalCostJpy = 0;
   let totalProfitJpy = 0;
   let totalLossJpy = 0;
+  let usdInvoiceCount = 0;
+  let totalRevenueUsd = 0;
+  let totalCostUsd = 0;
+  let totalProfitUsd = 0;
+  let totalLossUsd = 0;
   let costEnteredCount = 0;
 
   let pendingCustomerJpy = 0;
   let collectedCustomerJpy = 0;
+  let pendingCustomerUsd = 0;
+  let collectedCustomerUsd = 0;
   let urgentCustomerCount = 0;
 
   invoices.forEach((inv) => {
     const pl = computeInvoiceProfitLoss(inv);
-    totalRevenueJpy += pl.sellingJpy;
-    totalCostJpy += pl.actualCostJpy;
+    if (pl.isUsdInvoice) {
+      usdInvoiceCount += 1;
+      totalRevenueUsd += pl.sellingUsd;
+      totalCostUsd += pl.actualCostUsd;
+      if (pl.netProfitLossUsd >= 0) {
+        totalProfitUsd += pl.netProfitLossUsd;
+      } else {
+        totalLossUsd += Math.abs(pl.netProfitLossUsd);
+      }
+    } else {
+      totalRevenueJpy += pl.sellingJpy;
+      totalCostJpy += pl.actualCostJpy;
+      if (pl.netProfitLossJpy >= 0) {
+        totalProfitJpy += pl.netProfitLossJpy;
+      } else {
+        totalLossJpy += Math.abs(pl.netProfitLossJpy);
+      }
+    }
     if (pl.hasCostEntered) {
       costEnteredCount += 1;
     }
-    if (pl.netProfitLossJpy >= 0) {
-      totalProfitJpy += pl.netProfitLossJpy;
-    } else {
-      totalLossJpy += Math.abs(pl.netProfitLossJpy);
-    }
 
     const fin = computeCustomerInvoiceFinance(inv);
-    pendingCustomerJpy += fin.outstandingJpy;
-    collectedCustomerJpy += fin.receivedJpy;
-    if (fin.deadlineInfo.isUrgentRed && fin.outstandingJpy > 0) {
+    if (fin.isUsdInvoice) {
+      pendingCustomerUsd += fin.outstandingUsd;
+      collectedCustomerUsd += fin.receivedUsd;
+    } else {
+      pendingCustomerJpy += fin.outstandingJpy;
+      collectedCustomerJpy += fin.receivedJpy;
+    }
+    if (fin.deadlineInfo.isUrgentRed && fin.outstandingAmount > 0) {
       urgentCustomerCount += 1;
     }
   });
@@ -312,6 +547,14 @@ export function computeOverallProfitLossSummary(
     totalLossJpy,
     netProfitLossJpy,
     overallMarginPct,
+    usdInvoiceCount,
+    totalRevenueUsd: roundUsd(totalRevenueUsd),
+    totalCostUsd: roundUsd(totalCostUsd),
+    totalProfitUsd: roundUsd(totalProfitUsd),
+    totalLossUsd: roundUsd(totalLossUsd),
+    netProfitLossUsd: roundUsd(totalRevenueUsd - totalCostUsd),
+    pendingCustomerUsd: roundUsd(pendingCustomerUsd),
+    collectedCustomerUsd: roundUsd(collectedCustomerUsd),
     confirmedShipmentsCount: invoices.length,
     costEnteredCount,
     missingCostCount: Math.max(0, invoices.length - costEnteredCount),

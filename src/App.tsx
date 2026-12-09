@@ -103,6 +103,8 @@ import {
 import {
   computeOverallProfitLossSummary,
   computeCustomerInvoiceFinance,
+  formatInvoiceAmount,
+  isUsdOnlyInvoice,
   matchByShipmentKeys,
 } from './utils/interconnection';
 import { exportAllRecordsToExcel } from './utils/excelExport';
@@ -624,9 +626,13 @@ export default function App() {
       invoiceNo:
         (invoice.invoiceNo || '').trim() ||
         `YTL-FI-${Math.floor(100000 + Math.random() * 900000)}`,
-      amountReceivedJpy: fin.receivedJpy,
-      outstandingBalanceJpy: fin.outstandingJpy,
+      invoiceCurrency: fin.currency,
+      amountReceivedJpy: fin.isUsdInvoice ? 0 : fin.receivedJpy,
+      outstandingBalanceJpy: fin.isUsdInvoice ? 0 : fin.outstandingJpy,
+      amountReceivedUsd: fin.isUsdInvoice ? fin.receivedUsd : invoice.amountReceivedUsd,
+      outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : invoice.outstandingBalanceUsd,
       status: fin.invoiceStatus,
+      createdAt: invoice.createdAt || new Date().toISOString(),
     };
 
     const exists = invoices.some((i) => i.id === normalized.id);
@@ -698,6 +704,8 @@ export default function App() {
 
   const handleDuplicateInvoice = (invoice: FreightInvoice) => {
     const randomNum = Math.floor(100000 + Math.random() * 900000);
+    const isUsd = isUsdOnlyInvoice(invoice);
+    const fin = computeCustomerInvoiceFinance(invoice);
     const duplicated: FreightInvoice = {
       ...invoice,
       id: `inv-${Date.now()}`,
@@ -706,7 +714,9 @@ export default function App() {
       paymentDueDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10),
       status: 'PENDING',
       amountReceivedJpy: 0,
-      outstandingBalanceJpy: invoice.grandTotalJpy,
+      outstandingBalanceJpy: isUsd ? 0 : invoice.grandTotalJpy,
+      amountReceivedUsd: 0,
+      outstandingBalanceUsd: isUsd ? fin.totalUsd : undefined,
       paymentHistory: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -722,16 +732,33 @@ export default function App() {
     const updated: FreightInvoice[] = invoices.map((inv) => {
       if (inv.id === id) {
         const markPaid = inv.status !== 'PAID';
-        const draft: FreightInvoice = {
-          ...inv,
-          amountReceivedJpy: markPaid ? inv.grandTotalJpy : 0,
-          outstandingBalanceJpy: markPaid ? 0 : inv.grandTotalJpy,
-          lastPaymentDate: markPaid ? new Date().toISOString().slice(0, 10) : inv.lastPaymentDate,
-          status: (markPaid ? 'PAID' : 'PENDING') as InvoiceStatus,
-          updatedAt: new Date().toISOString(),
-        };
+        const prevFin = computeCustomerInvoiceFinance(inv);
+        const draft: FreightInvoice = prevFin.isUsdInvoice
+          ? {
+              ...inv,
+              amountReceivedJpy: 0,
+              outstandingBalanceJpy: 0,
+              amountReceivedUsd: markPaid ? prevFin.totalUsd : 0,
+              outstandingBalanceUsd: markPaid ? 0 : prevFin.totalUsd,
+              lastPaymentDate: markPaid ? new Date().toISOString().slice(0, 10) : inv.lastPaymentDate,
+              status: (markPaid ? 'PAID' : 'PENDING') as InvoiceStatus,
+              updatedAt: new Date().toISOString(),
+            }
+          : {
+              ...inv,
+              amountReceivedJpy: markPaid ? inv.grandTotalJpy : 0,
+              outstandingBalanceJpy: markPaid ? 0 : inv.grandTotalJpy,
+              lastPaymentDate: markPaid ? new Date().toISOString().slice(0, 10) : inv.lastPaymentDate,
+              status: (markPaid ? 'PAID' : 'PENDING') as InvoiceStatus,
+              updatedAt: new Date().toISOString(),
+            };
         const fin = computeCustomerInvoiceFinance(draft);
-        changedInvoice = { ...draft, status: fin.invoiceStatus, outstandingBalanceJpy: fin.outstandingJpy };
+        changedInvoice = {
+          ...draft,
+          status: fin.invoiceStatus,
+          outstandingBalanceJpy: fin.isUsdInvoice ? 0 : fin.outstandingJpy,
+          outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : draft.outstandingBalanceUsd,
+        };
         return changedInvoice;
       }
       return inv;
@@ -1379,7 +1406,10 @@ export default function App() {
                         <div className="flex items-center gap-2 shrink-0">
                           <div className="text-right mr-1">
                             <div className="font-mono font-bold text-xs text-slate-900 tabular-nums">
-                              ¥{inv.grandTotalJpy.toLocaleString()}
+                              {(() => {
+                                const fin = computeCustomerInvoiceFinance(inv);
+                                return formatInvoiceAmount(fin.totalAmount, fin.currency);
+                              })()}
                             </div>
                             <span
                               className={`text-[10px] font-semibold ${

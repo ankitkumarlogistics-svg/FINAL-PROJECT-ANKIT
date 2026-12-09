@@ -1,6 +1,11 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { FreightInvoice, PaymentTransaction } from '../types';
-import { computeCustomerInvoiceFinance } from '../utils/interconnection';
+import {
+  computeCustomerInvoiceFinance,
+  formatInvoiceAmount,
+  isUsdOnlyInvoice,
+  roundUsd,
+} from '../utils/interconnection';
 import {
   Search,
   AlertTriangle,
@@ -65,8 +70,8 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
       }))
       .sort((a, b) => {
         // Urgent unpaid red deadlines first, then earliest due date
-        const aUrgent = a.finance.deadlineInfo.isUrgentRed && a.finance.outstandingJpy > 0 ? 0 : 1;
-        const bUrgent = b.finance.deadlineInfo.isUrgentRed && b.finance.outstandingJpy > 0 ? 0 : 1;
+        const aUrgent = a.finance.deadlineInfo.isUrgentRed && a.finance.outstandingAmount > 0 ? 0 : 1;
+        const bUrgent = b.finance.deadlineInfo.isUrgentRed && b.finance.outstandingAmount > 0 ? 0 : 1;
         if (aUrgent !== bUrgent) return aUrgent - bUrgent;
         return (a.invoice.paymentDueDate || '9999-12-31').localeCompare(
           b.invoice.paymentDueDate || '9999-12-31'
@@ -78,15 +83,26 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
     let totalInvoiced = 0;
     let totalReceived = 0;
     let totalOutstanding = 0;
+    let totalInvoicedUsd = 0;
+    let totalReceivedUsd = 0;
+    let totalOutstandingUsd = 0;
+    let usdCount = 0;
     let overdueCount = 0;
     let approachingCount = 0;
     let pendingCount = 0;
 
     enrichedInvoices.forEach(({ finance }) => {
-      totalInvoiced += finance.totalJpy;
-      totalReceived += finance.receivedJpy;
-      totalOutstanding += finance.outstandingJpy;
-      if (finance.outstandingJpy > 0) {
+      if (finance.isUsdInvoice) {
+        usdCount += 1;
+        totalInvoicedUsd += finance.totalUsd;
+        totalReceivedUsd += finance.receivedUsd;
+        totalOutstandingUsd += finance.outstandingUsd;
+      } else {
+        totalInvoiced += finance.totalJpy;
+        totalReceived += finance.receivedJpy;
+        totalOutstanding += finance.outstandingJpy;
+      }
+      if (finance.outstandingAmount > 0) {
         pendingCount += 1;
         if (finance.deadlineInfo.isOverdue) overdueCount += 1;
         else if (finance.deadlineInfo.isApproaching) approachingCount += 1;
@@ -97,6 +113,10 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
       totalInvoiced,
       totalReceived,
       totalOutstanding,
+      totalInvoicedUsd: roundUsd(totalInvoicedUsd),
+      totalReceivedUsd: roundUsd(totalReceivedUsd),
+      totalOutstandingUsd: roundUsd(totalOutstandingUsd),
+      hasUsd: usdCount > 0,
       overdueCount,
       approachingCount,
       pendingCount,
@@ -106,8 +126,11 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
   const filteredList = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
     return enrichedInvoices.filter(({ invoice, finance }) => {
-      if (viewFilter === 'PENDING_ONLY' && finance.outstandingJpy <= 0) return false;
-      if (viewFilter === 'URGENT_RED' && (!finance.deadlineInfo.isUrgentRed || finance.outstandingJpy <= 0)) {
+      if (viewFilter === 'PENDING_ONLY' && finance.outstandingAmount <= 0) return false;
+      if (
+        viewFilter === 'URGENT_RED' &&
+        (!finance.deadlineInfo.isUrgentRed || finance.outstandingAmount <= 0)
+      ) {
         return false;
       }
       if (viewFilter === 'PAID' && finance.displayStatus !== 'Paid') return false;
@@ -126,7 +149,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
   const urgentItems = useMemo(
     () =>
       enrichedInvoices.filter(
-        ({ finance }) => finance.deadlineInfo.isUrgentRed && finance.outstandingJpy > 0
+        ({ finance }) => finance.deadlineInfo.isUrgentRed && finance.outstandingAmount > 0
       ),
     [enrichedInvoices]
   );
@@ -134,7 +157,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
   const openPaymentModal = (inv: FreightInvoice) => {
     const fin = computeCustomerInvoiceFinance(inv);
     setRecordingInvoice(inv);
-    setPayAmount(fin.outstandingJpy);
+    setPayAmount(fin.outstandingAmount);
     setPayDate(new Date().toISOString().slice(0, 10));
     setPayMethod('Bank Transfer (SMBC)');
     setPayRef('');
@@ -146,6 +169,50 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
     e.preventDefault();
     if (!recordingInvoice) return;
     const prevFin = computeCustomerInvoiceFinance(recordingInvoice);
+    const isUsd = isUsdOnlyInvoice(recordingInvoice);
+
+    if (isUsd) {
+      const addUsd = roundUsd(Math.max(0, Number(payAmount) || 0));
+      const newReceivedUsd = roundUsd(Math.min(prevFin.totalUsd, prevFin.receivedUsd + addUsd));
+      const newOutstandingUsd = roundUsd(Math.max(0, prevFin.totalUsd - newReceivedUsd));
+
+      const newTx: PaymentTransaction | null =
+        addUsd > 0
+          ? {
+              id: `cpay-${Date.now()}`,
+              date: payDate,
+              amountJpy: 0,
+              amountUsd: addUsd,
+              method: payMethod,
+              reference: payRef.trim() || undefined,
+              notes: payNotes.trim() || undefined,
+            }
+          : null;
+
+      const updatedHistory = newTx
+        ? [...(recordingInvoice.paymentHistory || []), newTx]
+        : recordingInvoice.paymentHistory || [];
+
+      const draftUpdated: FreightInvoice = {
+        ...recordingInvoice,
+        paymentDueDate: manualDueDate || recordingInvoice.paymentDueDate,
+        amountReceivedUsd: newReceivedUsd,
+        outstandingBalanceUsd: newOutstandingUsd,
+        amountReceivedJpy: 0,
+        outstandingBalanceJpy: 0,
+        lastPaymentDate: addUsd > 0 ? payDate : recordingInvoice.lastPaymentDate,
+        paymentHistory: updatedHistory,
+        updatedAt: new Date().toISOString(),
+      };
+
+      const nextFin = computeCustomerInvoiceFinance(draftUpdated);
+      draftUpdated.status = nextFin.invoiceStatus;
+
+      onSaveInvoice(draftUpdated);
+      setRecordingInvoice(null);
+      return;
+    }
+
     const addAmount = Math.max(0, Math.round(Number(payAmount) || 0));
     const newReceived = Math.min(prevFin.totalJpy, prevFin.receivedJpy + addAmount);
     const newOutstanding = Math.max(0, prevFin.totalJpy - newReceived);
@@ -189,8 +256,10 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
       ...inv,
       paymentDueDate: newDue,
       status: fin.invoiceStatus,
-      amountReceivedJpy: fin.receivedJpy,
-      outstandingBalanceJpy: fin.outstandingJpy,
+      amountReceivedJpy: fin.isUsdInvoice ? 0 : fin.receivedJpy,
+      outstandingBalanceJpy: fin.isUsdInvoice ? 0 : fin.outstandingJpy,
+      amountReceivedUsd: fin.isUsdInvoice ? fin.receivedUsd : inv.amountReceivedUsd,
+      outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : inv.outstandingBalanceUsd,
       updatedAt: new Date().toISOString(),
     });
   };
@@ -266,7 +335,8 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                     {invoice.invoiceNo} · Due: <strong className="text-rose-700">{invoice.paymentDueDate}</strong>
                   </div>
                   <div className="text-[10px] font-bold text-rose-700 uppercase">
-                    {finance.deadlineInfo.badgeLabel} · Bal: ¥{finance.outstandingJpy.toLocaleString()}
+                    {finance.deadlineInfo.badgeLabel} · Bal:{' '}
+                    {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
                   </div>
                 </div>
                 <button
@@ -292,6 +362,11 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
           <div className="mt-1.5 text-xl font-mono font-bold text-slate-900 tabular-nums">
             ¥{metrics.totalInvoiced.toLocaleString()}
           </div>
+          {metrics.hasUsd && (
+            <div className="text-xs font-mono font-bold text-sky-700 tabular-nums">
+              + {formatInvoiceAmount(metrics.totalInvoicedUsd, 'USD')} USD
+            </div>
+          )}
           <div className="text-[11px] text-slate-500 mt-1">{invoices.length} Total Invoices</div>
         </div>
 
@@ -303,6 +378,11 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
           <div className="mt-1.5 text-xl font-mono font-bold text-emerald-700 tabular-nums">
             ¥{metrics.totalReceived.toLocaleString()}
           </div>
+          {metrics.hasUsd && (
+            <div className="text-xs font-mono font-bold text-emerald-700 tabular-nums">
+              + {formatInvoiceAmount(metrics.totalReceivedUsd, 'USD')} USD
+            </div>
+          )}
           <div className="text-[11px] text-emerald-700/80 mt-1">Collected Payments</div>
         </div>
 
@@ -314,6 +394,11 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
           <div className="mt-1.5 text-xl font-mono font-bold text-amber-800 tabular-nums">
             ¥{metrics.totalOutstanding.toLocaleString()}
           </div>
+          {metrics.hasUsd && (
+            <div className="text-xs font-mono font-bold text-amber-800 tabular-nums">
+              + {formatInvoiceAmount(metrics.totalOutstandingUsd, 'USD')} USD
+            </div>
+          )}
           <div className="text-[11px] text-slate-500 mt-1">
             {metrics.pendingCount} Pending Invoice{metrics.pendingCount !== 1 ? 's' : ''}
           </div>
@@ -408,7 +493,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                 </tr>
               ) : (
                 filteredList.map(({ invoice, finance }) => {
-                  const isRed = finance.deadlineInfo.isUrgentRed && finance.outstandingJpy > 0;
+                  const isRed = finance.deadlineInfo.isUrgentRed && finance.outstandingAmount > 0;
                   return (
                     <tr
                       key={invoice.id}
@@ -420,6 +505,11 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                         <div className="font-mono font-bold text-sky-900 flex items-center gap-1">
                           <Receipt className="w-3.5 h-3.5 text-sky-600" />
                           <span>{invoice.invoiceNo}</span>
+                          {finance.isUsdInvoice && (
+                            <span className="px-1 py-0.2 rounded bg-emerald-100 text-emerald-800 text-[9px] font-bold">
+                              USD
+                            </span>
+                          )}
                         </div>
                         <div className="text-[10.5px] font-mono text-slate-500 mt-0.5">
                           BK: {invoice.bookingNo || '—'} · BL: {invoice.blNo || '—'}
@@ -437,10 +527,10 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                         </div>
                       </td>
                       <td className="py-3 px-3 text-right font-mono font-bold text-slate-900 tabular-nums">
-                        ¥{finance.totalJpy.toLocaleString()}
+                        {formatInvoiceAmount(finance.totalAmount, finance.currency)}
                       </td>
                       <td className="py-3 px-3 text-right font-mono font-bold text-emerald-700 tabular-nums">
-                        ¥{finance.receivedJpy.toLocaleString()}
+                        {formatInvoiceAmount(finance.receivedAmount, finance.currency)}
                         {invoice.lastPaymentDate && (
                           <div className="text-[10px] font-normal text-slate-500">
                             Last: {invoice.lastPaymentDate}
@@ -448,8 +538,8 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                         )}
                       </td>
                       <td className="py-3 px-3 text-right font-mono font-extrabold tabular-nums">
-                        <span className={finance.outstandingJpy > 0 ? 'text-rose-700' : 'text-emerald-700'}>
-                          ¥{finance.outstandingJpy.toLocaleString()}
+                        <span className={finance.outstandingAmount > 0 ? 'text-rose-700' : 'text-emerald-700'}>
+                          {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
                         </span>
                       </td>
                       <td className="py-3 px-3">
@@ -489,7 +579,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                             type="button"
                             onClick={() => openPaymentModal(invoice)}
                             className={`px-2.5 py-1.5 text-xs font-bold rounded-lg flex items-center gap-1 ${
-                              finance.outstandingJpy > 0
+                              finance.outstandingAmount > 0
                                 ? isRed
                                   ? 'bg-rose-600 hover:bg-rose-700 text-white'
                                   : 'bg-sky-700 hover:bg-sky-800 text-white'
@@ -497,7 +587,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                             }`}
                           >
                             <PlusCircle className="w-3.5 h-3.5" />
-                            <span>{finance.outstandingJpy > 0 ? 'Record Payment' : 'Update'}</span>
+                            <span>{finance.outstandingAmount > 0 ? 'Record Payment' : 'Update'}</span>
                           </button>
                           <button
                             type="button"
@@ -556,29 +646,33 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
             <form onSubmit={handleSavePayment} className="p-5 space-y-4 text-xs">
               {(() => {
                 const fin = computeCustomerInvoiceFinance(recordingInvoice);
-                const projectedReceived = Math.min(
-                  fin.totalJpy,
-                  fin.receivedJpy + Math.max(0, Math.round(Number(payAmount) || 0))
-                );
-                const projectedBal = Math.max(0, fin.totalJpy - projectedReceived);
+                const addVal = fin.isUsdInvoice
+                  ? roundUsd(Math.max(0, Number(payAmount) || 0))
+                  : Math.max(0, Math.round(Number(payAmount) || 0));
+                const projectedReceived = fin.isUsdInvoice
+                  ? roundUsd(Math.min(fin.totalAmount, fin.receivedAmount + addVal))
+                  : Math.min(fin.totalAmount, fin.receivedAmount + addVal);
+                const projectedBal = fin.isUsdInvoice
+                  ? roundUsd(Math.max(0, fin.totalAmount - projectedReceived))
+                  : Math.max(0, fin.totalAmount - projectedReceived);
                 return (
                   <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 border border-slate-200 rounded-lg">
                     <div>
                       <div className="text-[10px] text-slate-500 uppercase">Invoice Total</div>
                       <div className="font-mono font-bold text-slate-900">
-                        ¥{fin.totalJpy.toLocaleString()}
+                        {formatInvoiceAmount(fin.totalAmount, fin.currency)}
                       </div>
                     </div>
                     <div>
                       <div className="text-[10px] text-slate-500 uppercase">Already Paid</div>
                       <div className="font-mono font-bold text-emerald-700">
-                        ¥{fin.receivedJpy.toLocaleString()}
+                        {formatInvoiceAmount(fin.receivedAmount, fin.currency)}
                       </div>
                     </div>
                     <div>
                       <div className="text-[10px] text-slate-500 uppercase">After This Pay</div>
                       <div className="font-mono font-extrabold text-rose-700">
-                        ¥{projectedBal.toLocaleString()}
+                        {formatInvoiceAmount(projectedBal, fin.currency)}
                       </div>
                     </div>
                   </div>
@@ -588,13 +682,20 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
-                    Amount Received Now (JPY)
+                    Amount Received Now ({isUsdOnlyInvoice(recordingInvoice) ? 'USD' : 'JPY'})
                   </label>
                   <input
                     type="number"
                     min="0"
+                    step={isUsdOnlyInvoice(recordingInvoice) ? '0.01' : '1'}
                     value={payAmount}
-                    onChange={(e) => setPayAmount(parseInt(e.target.value, 10) || 0)}
+                    onChange={(e) =>
+                      setPayAmount(
+                        isUsdOnlyInvoice(recordingInvoice)
+                          ? parseFloat(e.target.value) || 0
+                          : parseInt(e.target.value, 10) || 0
+                      )
+                    }
                     className="w-full px-3 py-2 text-sm border border-sky-300 rounded-lg font-mono font-bold"
                   />
                 </div>
@@ -718,7 +819,10 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                   <div key={tx.id} className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
                     <div className="flex items-center justify-between font-bold">
                       <span className="text-emerald-700 font-mono">
-                        +¥{tx.amountJpy.toLocaleString()}
+                        +
+                        {typeof tx.amountUsd === 'number' && tx.amountUsd > 0
+                          ? formatInvoiceAmount(tx.amountUsd, 'USD')
+                          : `¥${tx.amountJpy.toLocaleString()}`}
                       </span>
                       <span className="font-mono text-slate-500">{tx.date}</span>
                     </div>

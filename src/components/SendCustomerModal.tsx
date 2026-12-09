@@ -1,6 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { BookingConfirmation, FreightInvoice, Quotation, CompanyProfile } from '../types';
-import { formatTermsListToText, getQuotationTermsArray } from '../utils/interconnection';
+import {
+  formatInvoiceAmount,
+  formatInvoiceCreatedDateTime,
+  formatTermsListToText,
+  getQuotationTermsArray,
+  isUsdOnlyInvoice,
+} from '../utils/interconnection';
 import { X, Mail, Download, Copy, Check } from 'lucide-react';
 
 interface SendCustomerModalProps {
@@ -122,11 +128,15 @@ ${company.ownerNameEn}
 ${company.companyNameEn} (${company.companyNameJp})
 ${company.addressEn}`;
   } else if (documentType === 'invoice' && invoice) {
+    const isUsd = isUsdOnlyInvoice(invoice);
+    const createdStr = formatInvoiceCreatedDateTime(invoice.createdAt);
     const rate = invoice.exchangeRate || 155;
     const usdTotal = invoice.items
       .filter((i) => i.currency === 'USD')
       .reduce((s, i) => s + i.unitPrice * (i.quantity || 1), 0);
     const usdConvertedJpy = Math.round(usdTotal * rate);
+    const totalPayableUsd =
+      typeof invoice.grandTotalUsd === 'number' ? invoice.grandTotalUsd : usdTotal;
 
     body = `Dear ${invoice.customerName},
 
@@ -136,12 +146,25 @@ Please find attached your official Freight Invoice (${invoice.invoiceNo}).
 
 Invoice & Shipment Summary:
 - Invoice No: ${invoice.invoiceNo}
-- Date: ${invoice.date}
+- Date: ${invoice.date}${createdStr ? ` (Created: ${createdStr})` : ''}
 - Shipment Route: ${invoice.portFrom} to ${invoice.portTo}
 - Vessel / Voyage: ${invoice.vesselVoyage}
 - Container Qty: ${invoice.containerCount || 1} Containers (${invoice.containerSize || "40' HC"})
 ${invoice.containerNumbers ? `- Container Nos: ${invoice.containerNumbers}\n` : ''}${invoice.sealNumbers ? `- Seal Nos: ${invoice.sealNumbers}\n` : ''}- B/L Reference: ${invoice.blNo || '—'}
-${usdTotal > 0 ? `- Ocean Freight (USD): $${usdTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD\n- Applied Exchange Rate: 1 USD = ¥${rate.toFixed(2)} JPY\n- Freight in JPY (Non-taxable): ¥${usdConvertedJpy.toLocaleString()} JPY\n` : ''}- TOTAL AMOUNT PAYABLE: ¥${invoice.grandTotalJpy.toLocaleString()} JPY
+${
+  isUsd
+    ? `- Currency: USD (No FX Conversion)\n- TOTAL AMOUNT PAYABLE: ${formatInvoiceAmount(totalPayableUsd, 'USD')} USD`
+    : `${
+        usdTotal > 0
+          ? `- Ocean Freight (USD): $${usdTotal.toLocaleString(undefined, {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })} USD\n- Applied Exchange Rate: 1 USD = ¥${rate.toFixed(
+              2
+            )} JPY\n- Freight in JPY (Non-taxable): ¥${usdConvertedJpy.toLocaleString()} JPY\n`
+          : ''
+      }- TOTAL AMOUNT PAYABLE: ¥${invoice.grandTotalJpy.toLocaleString()} JPY`
+}
 - Payment Due Date: ${invoice.paymentDueDate || 'AS AGREED'}
 
 Bank Wire Transfer Information:

@@ -1,6 +1,12 @@
 import React from 'react';
 import { FreightInvoice, CompanyProfile } from '../types';
 import { CompanyLogo } from './CompanyLogo';
+import {
+  formatInvoiceAmount,
+  formatInvoiceCreatedDateTime,
+  isUsdOnlyInvoice,
+  roundUsd,
+} from '../utils/interconnection';
 
 interface InvoiceDocumentViewProps {
   invoice: FreightInvoice;
@@ -13,6 +19,31 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
   company,
   id = 'invoice-print-document',
 }) => {
+  const isUsdInvoice = isUsdOnlyInvoice(invoice);
+  const createdDateTime = formatInvoiceCreatedDateTime(invoice.createdAt);
+
+  const computedUsdItemsTotal = invoice.items.reduce((sum, item) => {
+    if (typeof item.lineTotalUsd === 'number') return sum + item.lineTotalUsd;
+    if (item.currency === 'JPY') return sum;
+    const hasQty =
+      item.quantity !== undefined &&
+      item.quantity !== null &&
+      String(item.quantity).trim() !== '' &&
+      Number(item.quantity) > 0;
+    const qty = hasQty ? Number(item.quantity) : 1;
+    return sum + roundUsd(item.unitPrice * qty * (1 + (item.taxRate || 0) / 100));
+  }, 0);
+  const displaySubTotalUsd =
+    typeof invoice.subTotalUsd === 'number'
+      ? invoice.subTotalUsd
+      : roundUsd(computedUsdItemsTotal);
+  const displayDiscountUsd = roundUsd(invoice.discountUsd || 0);
+  const displayGrandTotalUsd =
+    typeof invoice.grandTotalUsd === 'number'
+      ? invoice.grandTotalUsd
+      : roundUsd(Math.max(0, displaySubTotalUsd - displayDiscountUsd));
+  const activeDiscount = isUsdInvoice ? displayDiscountUsd : invoice.discountJpy || 0;
+
   return (
     <div
       id={id}
@@ -99,7 +130,12 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                     DATE
                   </td>
                   <td className="p-1.5 font-semibold text-slate-900">
-                    {invoice.date}
+                    <div>{invoice.date}</div>
+                    {createdDateTime && (
+                      <div className="text-[9.5px] font-mono font-normal text-slate-600 mt-0.5">
+                        Created: {createdDateTime}
+                      </div>
+                    )}
                   </td>
                 </tr>
 
@@ -189,7 +225,9 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                     Exchange Rate
                   </td>
                   <td className="p-1.5 font-mono text-slate-900 border-r border-slate-300">
-                    {invoice.exchangeRate > 0 ? `1 USD = ¥${invoice.exchangeRate.toFixed(2)}` : '—'}
+                    {invoice.exchangeRate > 0
+                      ? `1 USD = ¥${invoice.exchangeRate.toFixed(2)}`
+                      : 'Blank (USD Invoice)'}
                   </td>
                   <td className="p-1.5 font-bold bg-slate-100 border-r border-slate-300 text-slate-800">
                     Containers &amp; Qty
@@ -254,7 +292,7 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                     TAX
                   </th>
                   <th className="p-1.5 text-right w-[10%]">
-                    TOTAL (JPY)
+                    {isUsdInvoice ? 'TOTAL (USD)' : 'TOTAL (JPY)'}
                   </th>
                 </tr>
               </thead>
@@ -270,6 +308,13 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                   const rate = invoice.exchangeRate || 155;
                   const isUsd = item.currency === 'USD';
 
+                  const rowTotalUsd =
+                    typeof item.lineTotalUsd === 'number'
+                      ? item.lineTotalUsd
+                      : item.currency === 'JPY'
+                      ? 0
+                      : roundUsd(originalTotal * (1 + (item.taxRate || 0) / 100));
+
                   return (
                     <tr
                       key={item.id || idx}
@@ -282,8 +327,8 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                         {item.description}
                       </td>
                       <td className="p-1.5 text-right font-mono text-slate-800 border-r border-slate-300">
-                        {isUsd
-                          ? `$${item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        {isUsd || item.currency === 'EURO'
+                          ? `${item.currency === 'EURO' ? '€' : '$'}${item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                           : `¥${item.unitPrice.toLocaleString()}`}
                       </td>
                       <td className="p-1.5 text-center font-mono font-bold text-sky-950 border-r border-slate-300 bg-sky-50/30">
@@ -294,12 +339,20 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                         )}
                       </td>
                       <td className="p-1.5 text-right font-mono font-bold text-slate-900 border-r border-slate-300">
-                        {isUsd
-                          ? `$${originalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        {isUsd || item.currency === 'EURO'
+                          ? `${item.currency === 'EURO' ? '€' : '$'}${originalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
                           : `¥${originalTotal.toLocaleString()}`}
                       </td>
                       <td className="p-1.5 text-[10px] text-slate-700 border-r border-slate-300 font-mono">
-                        {isUsd ? (
+                        {isUsdInvoice ? (
+                          <span className="text-sky-900 font-semibold">
+                            {item.currency === 'JPY'
+                              ? 'Domestic JPY (No FX)'
+                              : hasQty && qty > 1
+                              ? `$${item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} × ${qty}`
+                              : 'USD Direct'}
+                          </span>
+                        ) : isUsd ? (
                           <span className="text-sky-900 font-semibold">
                             {hasQty && qty > 1
                               ? `$${item.unitPrice.toLocaleString()} × ${qty} × ¥${rate}`
@@ -319,7 +372,9 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                         )}
                       </td>
                       <td className="p-1.5 text-right font-mono font-bold text-slate-900">
-                        ¥{item.lineTotalJpy.toLocaleString()}
+                        {isUsdInvoice
+                          ? formatInvoiceAmount(rowTotalUsd, 'USD')
+                          : `¥${item.lineTotalJpy.toLocaleString()}`}
                       </td>
                     </tr>
                   );
@@ -334,19 +389,23 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                     Total Amount before Discount
                   </td>
                   <td className="p-1.5 text-right font-mono text-slate-900 text-xs">
-                    ¥{invoice.subTotalJpy.toLocaleString()}
+                    {isUsdInvoice
+                      ? formatInvoiceAmount(displaySubTotalUsd, 'USD')
+                      : `¥${invoice.subTotalJpy.toLocaleString()}`}
                   </td>
                 </tr>
 
                 {/* Discount (if applicable) */}
-                {invoice.discountJpy > 0 && (
+                {activeDiscount > 0 && (
                   <tr className="border-b border-slate-300">
                     <td colSpan={4} className="p-1.5 font-bold text-slate-800 border-r border-slate-300">
                       Discount (特別値引き)
                     </td>
                     <td colSpan={3} className="border-r border-slate-300"></td>
                     <td className="p-1.5 text-right font-mono text-rose-700 font-semibold">
-                      -¥{invoice.discountJpy.toLocaleString()}
+                      -{isUsdInvoice
+                        ? formatInvoiceAmount(displayDiscountUsd, 'USD')
+                        : `¥${invoice.discountJpy.toLocaleString()}`}
                     </td>
                   </tr>
                 )}
@@ -373,11 +432,15 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                   Grand Total (請求総額)
                 </span>
                 <span className="text-[10.5px] text-emerald-100 block">
-                  Total Payable Amount in Japanese Yen (円)
+                  {isUsdInvoice
+                    ? 'Total Payable Amount in US Dollars (USD)'
+                    : 'Total Payable Amount in Japanese Yen (円)'}
                 </span>
               </div>
               <span className="text-2xl sm:text-3xl font-mono font-extrabold text-white tracking-tight">
-                ¥{invoice.grandTotalJpy.toLocaleString()}
+                {isUsdInvoice
+                  ? formatInvoiceAmount(displayGrandTotalUsd, 'USD')
+                  : `¥${invoice.grandTotalJpy.toLocaleString()}`}
               </span>
             </div>
             {/* Payment Due Date row */}
@@ -476,7 +539,10 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
         {/* Footer info & watermark */}
         <div className="mt-3 pt-2 border-t border-slate-300 flex justify-between items-center text-[10px] text-slate-500">
           <div>{company.companyNameEn} · Official Tax Invoice</div>
-          <div className="font-mono">Invoice #{invoice.invoiceNo} · Status: {invoice.status}</div>
+          <div className="font-mono">
+            Invoice #{invoice.invoiceNo}
+            {createdDateTime ? ` · Created: ${createdDateTime}` : ''} · Status: {invoice.status}
+          </div>
         </div>
       </div>
     </div>

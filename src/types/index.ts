@@ -281,6 +281,7 @@ export interface InvoiceItem {
   quantity?: number | null;
   taxRate: number; // 0 or 10
   lineTotalJpy: number;
+  lineTotalUsd?: number;
 }
 
 export type InvoiceStatus = 'UNPAID' | 'PAID' | 'PARTIAL' | 'OVERDUE' | 'PENDING';
@@ -289,6 +290,7 @@ export interface PaymentTransaction {
   id: string;
   date: string;
   amountJpy: number;
+  amountUsd?: number;
   method?: string;
   reference?: string;
   notes?: string;
@@ -313,7 +315,8 @@ export interface FreightInvoice {
   shipmentNo?: string;
   shipmentMode: string;
   freightTerm: string; // PREPAID, COLLECT
-  exchangeRate: number;
+  exchangeRate: number; // 0 or blank indicates USD-only invoice (no JPY conversion)
+  invoiceCurrency?: 'JPY' | 'USD';
   containerCount: number; // e.g. 1, 2, 3
   containerSize?: string; // e.g. "40' HC", "20' GP", "40' GP", "45' HC"
   containerNumbers?: string; // e.g. "MSCU1234567, TGHU7654321, TEMU9876543"
@@ -325,8 +328,13 @@ export interface FreightInvoice {
   discountJpy: number;
   remarks: string;
   grandTotalJpy: number;
+  subTotalUsd?: number;
+  discountUsd?: number;
+  grandTotalUsd?: number;
   amountReceivedJpy?: number;
   outstandingBalanceJpy?: number;
+  amountReceivedUsd?: number;
+  outstandingBalanceUsd?: number;
   lastPaymentDate?: string;
   paymentHistory?: PaymentTransaction[];
   linkedBookingId?: string;
@@ -335,7 +343,9 @@ export interface FreightInvoice {
   // Internal Accounting Only (never displayed on customer-facing invoice PDF)
   actualCostItems?: QuotationCostItem[];
   actualShippingCostJpy?: number;
+  actualShippingCostUsd?: number;
   netProfitLossJpy?: number;
+  netProfitLossUsd?: number;
   profitMarginPct?: number;
   linkedShippingPaymentId?: string;
   actualCostUpdatedAt?: string;

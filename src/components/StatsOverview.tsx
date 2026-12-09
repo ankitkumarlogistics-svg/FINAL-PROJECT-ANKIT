@@ -7,6 +7,8 @@ import {
 import {
   computeOverallProfitLossSummary,
   computeCustomerInvoiceFinance,
+  formatInvoiceAmount,
+  roundUsd,
 } from '../utils/interconnection';
 import {
   FileText,
@@ -45,14 +47,28 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
   const paymentSummary = invoices.reduce(
     (acc, inv) => {
       const fin = computeCustomerInvoiceFinance(inv);
-      acc.receivedJpy += fin.receivedJpy;
-      if (fin.outstandingJpy > 0 && (fin.deadlineInfo.isOverdue || fin.displayStatus === 'Overdue')) {
-        acc.overdueJpy += fin.outstandingJpy;
-        acc.overdueCount += 1;
+      if (fin.isUsdInvoice) {
+        acc.receivedUsd += fin.receivedUsd;
+        if (
+          fin.outstandingAmount > 0 &&
+          (fin.deadlineInfo.isOverdue || fin.displayStatus === 'Overdue')
+        ) {
+          acc.overdueUsd += fin.outstandingUsd;
+          acc.overdueCount += 1;
+        }
+      } else {
+        acc.receivedJpy += fin.receivedJpy;
+        if (
+          fin.outstandingAmount > 0 &&
+          (fin.deadlineInfo.isOverdue || fin.displayStatus === 'Overdue')
+        ) {
+          acc.overdueJpy += fin.outstandingJpy;
+          acc.overdueCount += 1;
+        }
       }
       return acc;
     },
-    { receivedJpy: 0, overdueJpy: 0, overdueCount: 0 }
+    { receivedJpy: 0, overdueJpy: 0, receivedUsd: 0, overdueUsd: 0, overdueCount: 0 }
   );
 
   return (
@@ -96,6 +112,11 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
           <div className="mt-1.5 text-lg sm:text-2xl font-bold font-mono text-slate-900 tabular-nums truncate">
             ¥{pl.totalRevenueJpy.toLocaleString()}
           </div>
+          {pl.usdInvoiceCount > 0 && (
+            <div className="text-xs font-mono font-bold text-sky-700 tabular-nums">
+              + {formatInvoiceAmount(pl.totalRevenueUsd, 'USD')} USD ({pl.usdInvoiceCount})
+            </div>
+          )}
           <div className="mt-1 text-[10.5px] text-slate-500 flex items-center justify-between">
             <span>{pl.confirmedShipmentsCount} invoices · {pl.standaloneQuotesCount} standalone quotes</span>
           </div>
@@ -117,6 +138,11 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
           <div className="mt-1.5 text-lg sm:text-2xl font-bold font-mono text-slate-900 tabular-nums truncate">
             ¥{pl.totalCostJpy.toLocaleString()}
           </div>
+          {pl.usdInvoiceCount > 0 && (
+            <div className="text-xs font-mono font-bold text-amber-800 tabular-nums">
+              + {formatInvoiceAmount(pl.totalCostUsd, 'USD')} USD
+            </div>
+          )}
           <div className="mt-1 text-[10.5px] text-slate-500 flex items-center justify-between">
             <span>{pl.costEnteredCount} costed · {pl.missingCostCount} pending cost</span>
           </div>
@@ -160,6 +186,16 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
           >
             {pl.netProfitLossJpy >= 0 ? '+' : '-'}¥{Math.abs(pl.netProfitLossJpy).toLocaleString()}
           </div>
+          {pl.usdInvoiceCount > 0 && (
+            <div
+              className={`text-xs font-mono font-extrabold tabular-nums ${
+                pl.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+              }`}
+            >
+              + {pl.netProfitLossUsd >= 0 ? '+' : '-'}
+              {formatInvoiceAmount(Math.abs(pl.netProfitLossUsd), 'USD')} USD
+            </div>
+          )}
           <div className="mt-1 text-[10px] font-medium flex items-center justify-between text-slate-600">
             <span>Margin: {pl.overallMarginPct}%</span>
             <span>
@@ -221,13 +257,20 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
             </div>
             <div className="mt-1 text-xl font-extrabold font-mono text-slate-900 tabular-nums">
               ¥{pl.pendingCustomerJpy.toLocaleString()}
+              {pl.usdInvoiceCount > 0 && (
+                <span className="ml-2 text-sm text-sky-800">
+                  + {formatInvoiceAmount(pl.pendingCustomerUsd, 'USD')}
+                </span>
+              )}
             </div>
             <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-3">
               <span className="text-emerald-700 font-semibold">
                 Received: ¥{paymentSummary.receivedJpy.toLocaleString()}
+                {pl.usdInvoiceCount > 0 && ` + ${formatInvoiceAmount(roundUsd(paymentSummary.receivedUsd), 'USD')}`}
               </span>
-              <span className={paymentSummary.overdueJpy > 0 ? 'text-rose-700 font-bold' : 'text-slate-500'}>
-                Overdue: ¥{paymentSummary.overdueJpy.toLocaleString()} ({paymentSummary.overdueCount})
+              <span className={paymentSummary.overdueJpy > 0 || paymentSummary.overdueUsd > 0 ? 'text-rose-700 font-bold' : 'text-slate-500'}>
+                Overdue: ¥{paymentSummary.overdueJpy.toLocaleString()}
+                {paymentSummary.overdueUsd > 0 && ` + ${formatInvoiceAmount(roundUsd(paymentSummary.overdueUsd), 'USD')}`} ({paymentSummary.overdueCount})
               </span>
             </div>
           </div>

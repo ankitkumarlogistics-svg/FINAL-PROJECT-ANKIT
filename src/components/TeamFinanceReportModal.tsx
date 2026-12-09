@@ -8,6 +8,8 @@ import {
 import {
   computeCustomerInvoiceFinance,
   computeInvoiceProfitLoss,
+  formatInvoiceAmount,
+  roundUsd,
 } from '../utils/interconnection';
 import { downloadPaginatedBlocksAsPdf, printElement } from '../utils/pdfExport';
 import { CompanyLogo } from './CompanyLogo';
@@ -152,43 +154,84 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
     let approachingBalanceJpy = 0;
     let upcomingSafeBalanceJpy = 0;
 
+    let usdInvoiceCount = 0;
+    let totalSellingUsd = 0;
+    let totalActualCostUsd = 0;
+    let totalProfitUsd = 0;
+    let totalLossUsd = 0;
+    let totalReceivedUsd = 0;
+    let totalOutstandingUsd = 0;
+    let overdueBalanceUsd = 0;
+    let approachingBalanceUsd = 0;
+    let upcomingSafeBalanceUsd = 0;
+
     rows.forEach(({ finance, pl }) => {
-      totalSellingJpy += pl.sellingJpy;
-      totalActualCostJpy += pl.actualCostJpy;
-      if (pl.hasCostEntered) costedCount += 1;
-      if (pl.netProfitLossJpy >= 0) {
-        totalProfitJpy += pl.netProfitLossJpy;
-        profitCount += 1;
+      if (pl.isUsdInvoice) {
+        usdInvoiceCount += 1;
+        totalSellingUsd += pl.sellingUsd;
+        totalActualCostUsd += pl.actualCostUsd;
+        if (pl.netProfitLossUsd >= 0) {
+          totalProfitUsd += pl.netProfitLossUsd;
+          profitCount += 1;
+        } else {
+          totalLossUsd += Math.abs(pl.netProfitLossUsd);
+          lossCount += 1;
+        }
       } else {
-        totalLossJpy += Math.abs(pl.netProfitLossJpy);
-        lossCount += 1;
+        totalSellingJpy += pl.sellingJpy;
+        totalActualCostJpy += pl.actualCostJpy;
+        if (pl.netProfitLossJpy >= 0) {
+          totalProfitJpy += pl.netProfitLossJpy;
+          profitCount += 1;
+        } else {
+          totalLossJpy += Math.abs(pl.netProfitLossJpy);
+          lossCount += 1;
+        }
+      }
+      if (pl.hasCostEntered) costedCount += 1;
+
+      if (finance.isUsdInvoice) {
+        totalReceivedUsd += finance.receivedUsd;
+        totalOutstandingUsd += finance.outstandingUsd;
+      } else {
+        totalReceivedJpy += finance.receivedJpy;
+        totalOutstandingJpy += finance.outstandingJpy;
       }
 
-      totalReceivedJpy += finance.receivedJpy;
-      totalOutstandingJpy += finance.outstandingJpy;
-
-      if (finance.outstandingJpy > 0) {
+      if (finance.outstandingAmount > 0) {
         if (finance.deadlineInfo.isOverdue || finance.displayStatus === 'Overdue') {
-          overdueBalanceJpy += finance.outstandingJpy;
+          if (finance.isUsdInvoice) overdueBalanceUsd += finance.outstandingUsd;
+          else overdueBalanceJpy += finance.outstandingJpy;
         } else if (finance.deadlineInfo.isApproaching) {
-          approachingBalanceJpy += finance.outstandingJpy;
+          if (finance.isUsdInvoice) approachingBalanceUsd += finance.outstandingUsd;
+          else approachingBalanceJpy += finance.outstandingJpy;
         } else {
-          upcomingSafeBalanceJpy += finance.outstandingJpy;
+          if (finance.isUsdInvoice) upcomingSafeBalanceUsd += finance.outstandingUsd;
+          else upcomingSafeBalanceJpy += finance.outstandingJpy;
         }
       }
     });
 
     const netProfitLossJpy = totalSellingJpy - totalActualCostJpy;
+    const netProfitLossUsd = roundUsd(totalSellingUsd - totalActualCostUsd);
     const netMarginPct =
-      totalSellingJpy > 0 ? Math.round((netProfitLossJpy / totalSellingJpy) * 1000) / 10 : 0;
+      totalSellingJpy > 0
+        ? Math.round((netProfitLossJpy / totalSellingJpy) * 1000) / 10
+        : totalSellingUsd > 0
+        ? Math.round((netProfitLossUsd / totalSellingUsd) * 1000) / 10
+        : 0;
     const collectionRatePct =
-      totalSellingJpy > 0 ? Math.round((totalReceivedJpy / totalSellingJpy) * 1000) / 10 : 0;
+      totalSellingJpy > 0
+        ? Math.round((totalReceivedJpy / totalSellingJpy) * 1000) / 10
+        : totalSellingUsd > 0
+        ? Math.round((totalReceivedUsd / totalSellingUsd) * 1000) / 10
+        : 0;
 
     // 1. Overdue & Urgent Approaching Due List (strictly Overdue first, then Approaching <= 5 days)
     const overdueOnlyRows = rows
       .filter(
         ({ finance }) =>
-          finance.outstandingJpy > 0 &&
+          finance.outstandingAmount > 0 &&
           (finance.deadlineInfo.isOverdue || finance.displayStatus === 'Overdue')
       )
       .sort(
@@ -199,7 +242,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
     const approachingDueRows = rows
       .filter(
         ({ finance }) =>
-          finance.outstandingJpy > 0 &&
+          finance.outstandingAmount > 0 &&
           !finance.deadlineInfo.isOverdue &&
           finance.displayStatus !== 'Overdue' &&
           finance.deadlineInfo.isApproaching
@@ -213,7 +256,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
 
     // 2. Received Payments Detail (Paid in full or partially paid)
     const receivedRows = rows
-      .filter(({ finance }) => finance.receivedJpy > 0)
+      .filter(({ finance }) => finance.receivedAmount > 0)
       .sort((a, b) => {
         const aDate = a.invoice.lastPaymentDate || a.invoice.date || '';
         const bDate = b.invoice.lastPaymentDate || b.invoice.date || '';
@@ -224,7 +267,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
     const upcomingSafeRows = rows
       .filter(
         ({ finance }) =>
-          finance.outstandingJpy > 0 &&
+          finance.outstandingAmount > 0 &&
           !finance.deadlineInfo.isOverdue &&
           finance.displayStatus !== 'Overdue' &&
           !finance.deadlineInfo.isApproaching
@@ -239,7 +282,8 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
     const missingCostRows = rows.filter(({ pl }) => !pl.hasCostEntered);
     const lossMakingRows = rows.filter(({ pl }) => pl.isLoss);
     const missingDueDateRows = rows.filter(
-      ({ invoice, finance }) => finance.outstandingJpy > 0 && !(invoice.paymentDueDate || '').trim()
+      ({ invoice, finance }) =>
+        finance.outstandingAmount > 0 && !(invoice.paymentDueDate || '').trim()
     );
 
     const excludedQuotesCount = quotations.length;
@@ -251,16 +295,27 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       totalProfitJpy,
       totalLossJpy,
       netProfitLossJpy,
+      usdInvoiceCount,
+      totalSellingUsd: roundUsd(totalSellingUsd),
+      totalActualCostUsd: roundUsd(totalActualCostUsd),
+      totalProfitUsd: roundUsd(totalProfitUsd),
+      totalLossUsd: roundUsd(totalLossUsd),
+      netProfitLossUsd,
       netMarginPct,
       profitCount,
       lossCount,
       costedCount,
       totalReceivedJpy,
+      totalReceivedUsd: roundUsd(totalReceivedUsd),
       collectionRatePct,
       totalOutstandingJpy,
+      totalOutstandingUsd: roundUsd(totalOutstandingUsd),
       overdueBalanceJpy,
+      overdueBalanceUsd: roundUsd(overdueBalanceUsd),
       approachingBalanceJpy,
+      approachingBalanceUsd: roundUsd(approachingBalanceUsd),
       upcomingSafeBalanceJpy,
+      upcomingSafeBalanceUsd: roundUsd(upcomingSafeBalanceUsd),
       overdueOnlyRows,
       approachingDueRows,
       urgentReceivableRows,
@@ -557,7 +612,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-700 border-b border-slate-300 pb-1 flex items-center justify-between">
                   <span>1. Executive Financial &amp; Payment Snapshot (Overall Summary)</span>
                   <span className="text-[10px] font-normal text-slate-500">
-                    Currency: JPY (¥) · Provisional quotations excluded
+                    Currency: {analytics.usdInvoiceCount > 0 ? 'JPY (¥) & USD ($)' : 'JPY (¥)'} · Provisional quotations excluded
                   </span>
                 </div>
 
@@ -570,6 +625,11 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                     <div className="text-base font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
                       ¥{analytics.totalSellingJpy.toLocaleString()}
                     </div>
+                    {analytics.usdInvoiceCount > 0 && (
+                      <div className="text-[10.5px] font-mono font-bold text-sky-800 tabular-nums">
+                        + {formatInvoiceAmount(analytics.totalSellingUsd, 'USD')} USD
+                      </div>
+                    )}
                     <div className="text-[9.5px] text-slate-600 mt-0.5">
                       {scopedInvoices.length} confirmed invoice(s)
                     </div>
@@ -582,6 +642,11 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                     <div className="text-base font-mono font-extrabold text-amber-950 mt-0.5 tabular-nums">
                       ¥{analytics.totalActualCostJpy.toLocaleString()}
                     </div>
+                    {analytics.usdInvoiceCount > 0 && (
+                      <div className="text-[10.5px] font-mono font-bold text-amber-900 tabular-nums">
+                        + {formatInvoiceAmount(analytics.totalActualCostUsd, 'USD')} USD
+                      </div>
+                    )}
                     <div className="text-[9.5px] text-slate-600 mt-0.5">
                       {analytics.costedCount}/{scopedInvoices.length} costed ({analytics.missingCostRows.length} pending)
                     </div>
@@ -592,13 +657,15 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                       Profit vs Loss Split
                     </div>
                     <div className="text-xs font-mono font-extrabold text-emerald-700 mt-0.5 tabular-nums">
-                      +¥{analytics.totalProfitJpy.toLocaleString()}{' '}
+                      +¥{analytics.totalProfitJpy.toLocaleString()}
+                      {analytics.usdInvoiceCount > 0 && ` / +${formatInvoiceAmount(analytics.totalProfitUsd, 'USD')}`}{' '}
                       <span className="text-[9.5px] font-sans text-slate-500">
                         ({analytics.profitCount})
                       </span>
                     </div>
                     <div className="text-xs font-mono font-extrabold text-rose-700 tabular-nums">
-                      -¥{analytics.totalLossJpy.toLocaleString()}{' '}
+                      -¥{analytics.totalLossJpy.toLocaleString()}
+                      {analytics.totalLossUsd > 0 && ` / -${formatInvoiceAmount(analytics.totalLossUsd, 'USD')}`}{' '}
                       <span className="text-[9.5px] font-sans text-slate-500">
                         ({analytics.lossCount} loss)
                       </span>
@@ -632,6 +699,16 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                       {analytics.netProfitLossJpy >= 0 ? '+' : '-'}¥
                       {Math.abs(analytics.netProfitLossJpy).toLocaleString()}
                     </div>
+                    {analytics.usdInvoiceCount > 0 && (
+                      <div
+                        className={`text-[10.5px] font-mono font-extrabold tabular-nums ${
+                          analytics.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        + {analytics.netProfitLossUsd >= 0 ? '+' : '-'}
+                        {formatInvoiceAmount(Math.abs(analytics.netProfitLossUsd), 'USD')} USD
+                      </div>
+                    )}
                     <div className="text-[9.5px] font-bold text-slate-700 mt-0.5">
                       Net Margin: {analytics.netMarginPct}%
                     </div>
@@ -647,6 +724,11 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                     <div className="text-base font-mono font-extrabold text-emerald-800 mt-0.5 tabular-nums">
                       ¥{analytics.totalReceivedJpy.toLocaleString()}
                     </div>
+                    {analytics.usdInvoiceCount > 0 && (
+                      <div className="text-[10.5px] font-mono font-bold text-emerald-800 tabular-nums">
+                        + {formatInvoiceAmount(analytics.totalReceivedUsd, 'USD')} USD
+                      </div>
+                    )}
                     <div className="text-[9.5px] font-semibold text-emerald-800 mt-0.5">
                       {analytics.receivedRows.length} paid/partial · {analytics.collectionRatePct}% collected
                     </div>
@@ -654,7 +736,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
 
                   <div
                     className={`border-2 rounded-lg p-2.5 ${
-                      analytics.overdueBalanceJpy > 0
+                      analytics.overdueBalanceJpy > 0 || analytics.overdueBalanceUsd > 0
                         ? 'border-rose-500 bg-rose-50'
                         : 'border-slate-200 bg-slate-50'
                     }`}
@@ -665,6 +747,11 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                     <div className="text-base font-mono font-extrabold text-rose-700 mt-0.5 tabular-nums">
                       ¥{analytics.overdueBalanceJpy.toLocaleString()}
                     </div>
+                    {analytics.overdueBalanceUsd > 0 && (
+                      <div className="text-[10.5px] font-mono font-bold text-rose-700 tabular-nums">
+                        + {formatInvoiceAmount(analytics.overdueBalanceUsd, 'USD')} USD
+                      </div>
+                    )}
                     <div className="text-[9.5px] font-semibold text-rose-800 mt-0.5">
                       {analytics.overdueOnlyRows.length} overdue invoice(s)
                     </div>
@@ -677,6 +764,11 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                     <div className="text-base font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
                       ¥{(analytics.approachingBalanceJpy + analytics.upcomingSafeBalanceJpy).toLocaleString()}
                     </div>
+                    {analytics.approachingBalanceUsd + analytics.upcomingSafeBalanceUsd > 0 && (
+                      <div className="text-[10.5px] font-mono font-bold text-amber-900 tabular-nums">
+                        + {formatInvoiceAmount(roundUsd(analytics.approachingBalanceUsd + analytics.upcomingSafeBalanceUsd), 'USD')} USD
+                      </div>
+                    )}
                     <div className="text-[9.5px] text-amber-900 mt-0.5">
                       Due ≤5d: ¥{analytics.approachingBalanceJpy.toLocaleString()} ({analytics.approachingDueRows.length})
                     </div>
@@ -789,13 +881,13 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                     </span>
                                   </td>
                                   <td className="p-1.5 border-r border-rose-100 text-right font-mono tabular-nums">
-                                    ¥{finance.totalJpy.toLocaleString()}
+                                    {formatInvoiceAmount(finance.totalAmount, finance.currency)}
                                   </td>
                                   <td className="p-1.5 border-r border-rose-100 text-right font-mono text-emerald-700 tabular-nums">
-                                    ¥{finance.receivedJpy.toLocaleString()}
+                                    {formatInvoiceAmount(finance.receivedAmount, finance.currency)}
                                   </td>
                                   <td className="p-1.5 text-right font-mono font-extrabold text-rose-700 tabular-nums">
-                                    ¥{finance.outstandingJpy.toLocaleString()}
+                                    {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
                                   </td>
                                 </tr>
                               );
@@ -810,18 +902,33 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                   {analytics.urgentReceivableRows
                                     .reduce((s, r) => s + r.finance.totalJpy, 0)
                                     .toLocaleString()}
+                                  {analytics.urgentReceivableRows.some((r) => r.finance.isUsdInvoice) && (
+                                    <div className="text-[8.5px]">
+                                      +{formatInvoiceAmount(roundUsd(analytics.urgentReceivableRows.reduce((s, r) => s + r.finance.totalUsd, 0)), 'USD')}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="p-1.5 text-right font-mono text-emerald-800 tabular-nums">
                                   ¥
                                   {analytics.urgentReceivableRows
                                     .reduce((s, r) => s + r.finance.receivedJpy, 0)
                                     .toLocaleString()}
+                                  {analytics.urgentReceivableRows.some((r) => r.finance.isUsdInvoice) && (
+                                    <div className="text-[8.5px]">
+                                      +{formatInvoiceAmount(roundUsd(analytics.urgentReceivableRows.reduce((s, r) => s + r.finance.receivedUsd, 0)), 'USD')}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="p-1.5 text-right font-mono text-rose-800 tabular-nums">
                                   ¥
                                   {(
                                     analytics.overdueBalanceJpy + analytics.approachingBalanceJpy
                                   ).toLocaleString()}
+                                  {(analytics.overdueBalanceUsd + analytics.approachingBalanceUsd) > 0 && (
+                                    <div className="text-[8.5px]">
+                                      +{formatInvoiceAmount(roundUsd(analytics.overdueBalanceUsd + analytics.approachingBalanceUsd), 'USD')}
+                                    </div>
+                                  )}
                                 </td>
                               </tr>
                             )}
@@ -904,7 +1011,9 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                           <div key={tx.id} className="text-[9px] leading-tight">
                                             <strong className="font-mono text-slate-800">{tx.date}</strong>:{' '}
                                             <span className="font-mono font-bold text-emerald-800">
-                                              ¥{tx.amountJpy.toLocaleString()}
+                                              {typeof tx.amountUsd === 'number' && tx.amountUsd > 0
+                                                ? formatInvoiceAmount(tx.amountUsd, 'USD')
+                                                : `¥${tx.amountJpy.toLocaleString()}`}
                                             </span>{' '}
                                             <span className="text-slate-500">
                                               {tx.method || ''}
@@ -923,14 +1032,14 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                     )}
                                   </td>
                                   <td className="p-1.5 border-r border-emerald-100 text-right font-mono tabular-nums">
-                                    ¥{finance.totalJpy.toLocaleString()}
+                                    {formatInvoiceAmount(finance.totalAmount, finance.currency)}
                                   </td>
                                   <td className="p-1.5 border-r border-emerald-100 text-right font-mono font-extrabold text-emerald-700 tabular-nums">
-                                    ¥{finance.receivedJpy.toLocaleString()}
+                                    {formatInvoiceAmount(finance.receivedAmount, finance.currency)}
                                   </td>
                                   <td className="p-1.5 text-right">
                                     <div className="font-mono font-semibold text-slate-700 tabular-nums">
-                                      ¥{finance.outstandingJpy.toLocaleString()}
+                                      {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
                                     </div>
                                     <span
                                       className={`inline-block px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase ${
@@ -955,15 +1064,30 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                   {analytics.receivedRows
                                     .reduce((s, r) => s + r.finance.totalJpy, 0)
                                     .toLocaleString()}
+                                  {analytics.receivedRows.some((r) => r.finance.isUsdInvoice) && (
+                                    <div className="text-[8.5px]">
+                                      +{formatInvoiceAmount(roundUsd(analytics.receivedRows.reduce((s, r) => s + r.finance.totalUsd, 0)), 'USD')}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="p-1.5 text-right font-mono text-emerald-800 tabular-nums">
                                   ¥{analytics.totalReceivedJpy.toLocaleString()}
+                                  {analytics.totalReceivedUsd > 0 && (
+                                    <div className="text-[8.5px]">
+                                      +{formatInvoiceAmount(analytics.totalReceivedUsd, 'USD')}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="p-1.5 text-right font-mono text-rose-700 tabular-nums">
                                   ¥
                                   {analytics.receivedRows
                                     .reduce((s, r) => s + r.finance.outstandingJpy, 0)
                                     .toLocaleString()}
+                                  {analytics.receivedRows.some((r) => r.finance.outstandingUsd > 0) && (
+                                    <div className="text-[8.5px]">
+                                      +{formatInvoiceAmount(roundUsd(analytics.receivedRows.reduce((s, r) => s + r.finance.outstandingUsd, 0)), 'USD')}
+                                    </div>
+                                  )}
                                 </td>
                               </tr>
                             )}
@@ -1013,8 +1137,12 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                             <th className="p-1.5 border-r border-slate-300 text-left w-[14%]">Invoice #</th>
                             <th className="p-1.5 border-r border-slate-300 text-left w-[15%]">Booking / B/L</th>
                             <th className="p-1.5 border-r border-slate-300 text-left w-[24%]">Customer &amp; Route</th>
-                            <th className="p-1.5 border-r border-slate-300 text-right w-[12%]">Selling (¥)</th>
-                            <th className="p-1.5 border-r border-slate-300 text-right w-[13%]">Actual Cost (¥)</th>
+                            <th className="p-1.5 border-r border-slate-300 text-right w-[12%]">
+                              Selling {analytics.usdInvoiceCount > 0 ? '(¥/$)' : '(¥)'}
+                            </th>
+                            <th className="p-1.5 border-r border-slate-300 text-right w-[13%]">
+                              Actual Cost {analytics.usdInvoiceCount > 0 ? '(¥/$)' : '(¥)'}
+                            </th>
                             <th className="p-1.5 border-r border-slate-300 text-right w-[13%]">Net P/L &amp; %</th>
                             <th className="p-1.5 text-center w-[9%]">Status</th>
                           </tr>
@@ -1052,13 +1180,13 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                 </div>
                               </td>
                               <td className="p-1.5 border-r border-slate-200 text-right font-mono font-bold text-slate-900 tabular-nums">
-                                ¥{pl.sellingJpy.toLocaleString()}
+                                {formatInvoiceAmount(pl.sellingAmount, pl.currency)}
                               </td>
                               <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums">
                                 {pl.hasCostEntered ? (
                                   <>
                                     <div className="font-bold text-amber-950">
-                                      ¥{pl.actualCostJpy.toLocaleString()}
+                                      {formatInvoiceAmount(pl.actualCostAmount, pl.currency)}
                                     </div>
                                     <div className="text-[8px] font-sans text-slate-500">
                                       {pl.extraOrPenaltyCount > 0
@@ -1078,8 +1206,8 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                     pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
                                   }`}
                                 >
-                                  {pl.netProfitLossJpy >= 0 ? '+' : '-'}¥
-                                  {Math.abs(pl.netProfitLossJpy).toLocaleString()}
+                                  {pl.netProfitLossAmount >= 0 ? '+' : '-'}
+                                  {formatInvoiceAmount(Math.abs(pl.netProfitLossAmount), pl.currency)}
                                 </div>
                                 <div className="text-[8.5px] text-slate-500">
                                   {pl.hasCostEntered ? `${pl.marginPct}%` : 'Est. (No Cost)'}
@@ -1109,9 +1237,19 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                               </td>
                               <td className="p-2 text-right font-mono tabular-nums">
                                 ¥{analytics.totalSellingJpy.toLocaleString()}
+                                {analytics.usdInvoiceCount > 0 && (
+                                  <div className="text-[8.5px] text-sky-300">
+                                    +{formatInvoiceAmount(analytics.totalSellingUsd, 'USD')}
+                                  </div>
+                                )}
                               </td>
                               <td className="p-2 text-right font-mono text-amber-300 tabular-nums">
                                 ¥{analytics.totalActualCostJpy.toLocaleString()}
+                                {analytics.usdInvoiceCount > 0 && (
+                                  <div className="text-[8.5px]">
+                                    +{formatInvoiceAmount(analytics.totalActualCostUsd, 'USD')}
+                                  </div>
+                                )}
                               </td>
                               <td
                                 className={`p-2 text-right font-mono tabular-nums ${
@@ -1120,6 +1258,12 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                               >
                                 {analytics.netProfitLossJpy >= 0 ? '+' : '-'}¥
                                 {Math.abs(analytics.netProfitLossJpy).toLocaleString()} ({analytics.netMarginPct}%)
+                                {analytics.usdInvoiceCount > 0 && (
+                                  <div className="text-[8.5px]">
+                                    +{analytics.netProfitLossUsd >= 0 ? '+' : '-'}
+                                    {formatInvoiceAmount(Math.abs(analytics.netProfitLossUsd), 'USD')}
+                                  </div>
+                                )}
                               </td>
                               <td className="p-2 text-center font-mono text-[8.5px] text-slate-300">
                                 {analytics.collectionRatePct}% Paid
@@ -1181,10 +1325,10 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                 {invoice.paymentDueDate || 'Not Set'} ({finance.deadlineInfo.badgeLabel})
                               </td>
                               <td className="p-1.5 border-r border-amber-100 text-right font-mono tabular-nums">
-                                ¥{finance.totalJpy.toLocaleString()}
+                                {formatInvoiceAmount(finance.totalAmount, finance.currency)}
                               </td>
                               <td className="p-1.5 text-right font-mono font-bold text-amber-900 tabular-nums">
-                                ¥{finance.outstandingJpy.toLocaleString()}
+                                {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
                               </td>
                             </tr>
                           ))}
@@ -1241,7 +1385,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                             .slice(0, 6)
                             .map(
                               (r) =>
-                                `${r.invoice.invoiceNo} (-¥${Math.abs(r.pl.netProfitLossJpy).toLocaleString()})`
+                                `${r.invoice.invoiceNo} (-${formatInvoiceAmount(Math.abs(r.pl.netProfitLossAmount), r.pl.currency)})`
                             )
                             .join(', ')}
                         </div>

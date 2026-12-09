@@ -9,6 +9,9 @@ import {
   computeCustomerInvoiceFinance,
   computeInvoiceProfitLoss,
   computeOverallProfitLossSummary,
+  formatInvoiceAmount,
+  formatInvoiceCreatedDateTime,
+  isUsdOnlyInvoice,
 } from './interconnection';
 
 export const exportAllRecordsToExcel = (
@@ -97,12 +100,14 @@ export const exportAllRecordsToExcel = (
         'Shipment No': inv.shipmentNo || '',
         'B/L No': inv.blNo || '',
         'Date': inv.date,
+        'Created At': formatInvoiceCreatedDateTime(inv.createdAt) || inv.createdAt,
         'Customer': inv.customerName,
         'Shipping Line': inv.shippingCompany,
         'Route': `${inv.portFrom} -> ${inv.portTo}`,
-        'Selling Price (JPY)': pl.sellingJpy,
-        'Actual Cost (JPY)': pl.actualCostJpy,
-        'Net Profit / Loss (JPY)': pl.netProfitLossJpy,
+        'Invoice Currency': pl.currency,
+        'Selling Price': pl.sellingAmount,
+        'Actual Cost': pl.actualCostAmount,
+        'Net Profit / Loss': pl.netProfitLossAmount,
         'Margin (%)': pl.marginPct,
         'Unplanned / Penalty Entries': pl.extraOrPenaltyCount,
       };
@@ -114,6 +119,7 @@ export const exportAllRecordsToExcel = (
   // 4. Freight Invoices & Customer Payments Sheet
   const invoicesData = invoices.map((inv) => {
     const fin = computeCustomerInvoiceFinance(inv);
+    const isUsd = isUsdOnlyInvoice(inv);
     return {
       'Invoice Number': inv.invoiceNo,
       'Payment Status': fin.displayStatus,
@@ -134,14 +140,15 @@ export const exportAllRecordsToExcel = (
       'Shipment Mode': inv.shipmentMode,
       'Containers Count': inv.containerCount,
       'Freight Term': inv.freightTerm,
-      'Exchange Rate (USD/JPY)': inv.exchangeRate,
-      'Sub Total (JPY)': inv.subTotalJpy,
-      'Discount (JPY)': inv.discountJpy,
-      'Grand Total (JPY)': inv.grandTotalJpy,
-      'Amount Received (JPY)': fin.receivedJpy,
-      'Outstanding Balance (JPY)': fin.outstandingJpy,
+      'Currency': fin.currency,
+      'Exchange Rate (USD/JPY)': isUsd ? 'Blank (USD Invoice)' : inv.exchangeRate,
+      'Sub Total': isUsd ? inv.subTotalUsd ?? fin.totalAmount : inv.subTotalJpy,
+      'Discount': isUsd ? inv.discountUsd ?? 0 : inv.discountJpy,
+      'Grand Total': fin.totalAmount,
+      'Amount Received': fin.receivedAmount,
+      'Outstanding Balance': fin.outstandingAmount,
       'Remarks': inv.remarks,
-      'Created At': inv.createdAt,
+      'Created At': formatInvoiceCreatedDateTime(inv.createdAt) || inv.createdAt,
     };
   });
 
@@ -150,7 +157,7 @@ export const exportAllRecordsToExcel = (
     { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 18 }, { wch: 25 },
     { wch: 30 }, { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 22 },
     { wch: 14 }, { wch: 14 }, { wch: 18 }, { wch: 18 }, { wch: 16 }, { wch: 18 },
-    { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 14 },
+    { wch: 16 }, { wch: 14 }, { wch: 10 }, { wch: 18 }, { wch: 16 }, { wch: 14 },
     { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 35 }, { wch: 20 },
   ];
   XLSX.utils.book_append_sheet(wb, wsInvoices, 'Freight Invoices');
@@ -166,6 +173,7 @@ export const exportAllRecordsToExcel = (
     'Quantity': number | string;
     'Tax Rate (%)': number;
     'Total JPY': number;
+    'Total USD': number;
   }> = [];
 
   invoices.forEach((inv) => {
@@ -180,6 +188,7 @@ export const exportAllRecordsToExcel = (
         'Quantity': item.quantity ?? '',
         'Tax Rate (%)': item.taxRate,
         'Total JPY': item.lineTotalJpy,
+        'Total USD': item.lineTotalUsd ?? 0,
       });
     });
   });
@@ -187,7 +196,7 @@ export const exportAllRecordsToExcel = (
   const wsItems = XLSX.utils.json_to_sheet(itemsData);
   wsItems['!cols'] = [
     { wch: 18 }, { wch: 22 }, { wch: 16 }, { wch: 35 }, { wch: 10 },
-    { wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 16 },
+    { wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 16 }, { wch: 16 },
   ];
   XLSX.utils.book_append_sheet(wb, wsItems, 'Invoice Line Items');
 
@@ -207,6 +216,16 @@ export const exportAllRecordsToExcel = (
     { Metric: 'Overall Net Profit / Loss (JPY)', Value: `¥${pl.netProfitLossJpy.toLocaleString()}` },
     { Metric: 'Customer Collected (JPY)', Value: `¥${pl.collectedCustomerJpy.toLocaleString()}` },
     { Metric: 'Pending Customer Payments (JPY)', Value: `¥${pl.pendingCustomerJpy.toLocaleString()}` },
+    ...(pl.usdInvoiceCount > 0
+      ? [
+          { Metric: 'USD-Only Invoices Count', Value: pl.usdInvoiceCount },
+          { Metric: 'Total Selling Amount (USD)', Value: formatInvoiceAmount(pl.totalRevenueUsd, 'USD') },
+          { Metric: 'Total Actual Cost (USD)', Value: formatInvoiceAmount(pl.totalCostUsd, 'USD') },
+          { Metric: 'Overall Net Profit / Loss (USD)', Value: formatInvoiceAmount(pl.netProfitLossUsd, 'USD') },
+          { Metric: 'Customer Collected (USD)', Value: formatInvoiceAmount(pl.collectedCustomerUsd, 'USD') },
+          { Metric: 'Pending Customer Payments (USD)', Value: formatInvoiceAmount(pl.pendingCustomerUsd, 'USD') },
+        ]
+      : []),
     { Metric: 'Report Generated At', Value: new Date().toLocaleString() },
   ];
   const wsSummary = XLSX.utils.json_to_sheet(summaryData);
@@ -286,10 +305,12 @@ export const exportInvoicesToExcel = (invoices: FreightInvoice[]): void => {
   const wb = XLSX.utils.book_new();
   const invoicesData = invoices.map((inv) => {
     const fin = computeCustomerInvoiceFinance(inv);
+    const isUsd = isUsdOnlyInvoice(inv);
     return {
       'Invoice Number': inv.invoiceNo,
       'Status': fin.displayStatus,
       'Date': inv.date,
+      'Created At': formatInvoiceCreatedDateTime(inv.createdAt) || inv.createdAt,
       'Due Date': inv.paymentDueDate,
       'Customer': inv.customerName,
       'Address': inv.customerAddress,
@@ -304,10 +325,11 @@ export const exportInvoicesToExcel = (invoices: FreightInvoice[]): void => {
       'Shipment No': inv.shipmentNo || '',
       'Shipment Mode': inv.shipmentMode,
       'Containers': inv.containerCount,
-      'Exchange Rate': inv.exchangeRate,
-      'Grand Total (JPY)': inv.grandTotalJpy,
-      'Amount Received (JPY)': fin.receivedJpy,
-      'Outstanding Balance (JPY)': fin.outstandingJpy,
+      'Currency': fin.currency,
+      'Exchange Rate': isUsd ? 'Blank (USD Invoice)' : inv.exchangeRate,
+      'Grand Total': fin.totalAmount,
+      'Amount Received': fin.receivedAmount,
+      'Outstanding Balance': fin.outstandingAmount,
       'Remarks': inv.remarks,
     };
   });

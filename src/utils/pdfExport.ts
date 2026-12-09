@@ -9,6 +9,87 @@ export interface ExportPdfOptions {
   marginMm?: number;
 }
 
+let cachedFontEmbedCss: string | null = null;
+
+/**
+ * Safely collects same-origin and CORS-accessible webfont CSS rules without triggering
+ * browser SecurityError logs from html-to-image reading opaque CSSStyleSheet.cssRules.
+ */
+async function getSafeFontEmbedCSS(): Promise<string> {
+  if (cachedFontEmbedCss !== null) {
+    return cachedFontEmbedCss;
+  }
+
+  const collectedCss: string[] = [];
+
+  try {
+    const sheets = Array.from(document.styleSheets);
+    for (const sheet of sheets) {
+      if (sheet.href && sheet.href.includes('fonts.googleapis.com')) {
+        continue;
+      }
+      try {
+        const rules = sheet.cssRules;
+        if (!rules) continue;
+        for (const rule of Array.from(rules)) {
+          if (rule instanceof CSSFontFaceRule) {
+            collectedCss.push(rule.cssText);
+          }
+        }
+      } catch {
+        // Ignore cross-origin sheets whose cssRules cannot be read directly
+      }
+    }
+
+    // Inline remote Google Fonts CSS/woff2 safely via fetch() if allowed by network/CORS
+    const fontLinks = Array.from(
+      document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="fonts.googleapis.com"]')
+    );
+    for (const link of fontLinks) {
+      if (!link.href) continue;
+      try {
+        const res = await fetch(link.href, { mode: 'cors' });
+        if (!res.ok) continue;
+        let cssText = await res.text();
+        const urlMatches = cssText.match(/url\([^)]+\)/g) || [];
+        await Promise.all(
+          urlMatches.map(async (rawToken) => {
+            const cleaned = rawToken.replace(/^url\(["']?([^"')]+)["']?\)$/, '$1');
+            if (!cleaned || cleaned.startsWith('data:')) return;
+            try {
+              const absUrl = new URL(cleaned, link.href).href;
+              const fontRes = await fetch(absUrl, { mode: 'cors' });
+              if (!fontRes.ok) return;
+              const blob = await fontRes.blob();
+              const dataUri = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(String(reader.result || ''));
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+              });
+              if (dataUri) {
+                cssText = cssText.split(rawToken).join(`url("${dataUri}")`);
+              }
+            } catch {
+              // Skip individual font asset if blocked
+            }
+          })
+        );
+        if (cssText.trim()) {
+          collectedCss.push(cssText);
+        }
+      } catch {
+        // Offline or blocked; skip silently and rely on system fallback fonts
+      }
+    }
+  } catch {
+    // Fallback gracefully to empty font embed CSS
+  }
+
+  cachedFontEmbedCss = collectedCss.join('\n');
+  return cachedFontEmbedCss;
+}
+
 /**
  * High-resolution vector-quality PDF exporter tailored for international shipping documents
  * (Booking Confirmations, Freight Invoices, KYC Verifications).
@@ -55,11 +136,14 @@ export const downloadElementAsPdf = async (
   }
 
   try {
+    const fontEmbedCSS = await getSafeFontEmbedCSS();
+
     // Generate high-resolution PNG snapshot with interactive toolbars filtered out
     const dataUrl = await htmlToImage.toPng(targetElement, {
       quality: 1.0,
       pixelRatio: 2.5, // 2.5x density produces crisp text and borders
       backgroundColor: '#ffffff',
+      fontEmbedCSS,
       filter: (node) => {
         if (node instanceof HTMLElement) {
           // Do not capture print-hidden controls or action buttons
@@ -233,6 +317,7 @@ export const downloadPaginatedBlocksAsPdf = async ({
       compress: true,
     });
 
+    const fontEmbedCSS = await getSafeFontEmbedCSS();
     let cursorY = marginMm;
 
     for (const block of blockNodes) {
@@ -240,6 +325,7 @@ export const downloadPaginatedBlocksAsPdf = async ({
         quality: 1.0,
         pixelRatio: 2.2,
         backgroundColor: '#ffffff',
+        fontEmbedCSS,
         filter: (node) => {
           if (node instanceof HTMLElement) {
             if (node.classList.contains('print:hidden') || node.classList.contains('no-print')) {

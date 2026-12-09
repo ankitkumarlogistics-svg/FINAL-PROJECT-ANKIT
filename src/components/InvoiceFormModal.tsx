@@ -9,7 +9,11 @@ import {
 } from '../types';
 import {
   computeCostItemJpy,
+  computeCostItemUsd,
   computeCustomerInvoiceFinance,
+  formatInvoiceAmount,
+  formatInvoiceCreatedDateTime,
+  roundUsd,
 } from '../utils/interconnection';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import {
@@ -150,6 +154,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   const [items, setItems] = useState<InvoiceItem[]>([]);
   const [actualCostItems, setActualCostItems] = useState<QuotationCostItem[]>([]);
   const [directActualCostJpy, setDirectActualCostJpy] = useState<number>(0);
+  const [directActualCostUsd, setDirectActualCostUsd] = useState<number>(0);
   const [bookingSearchQuery, setBookingSearchQuery] = useState('');
   const [isBookingDropdownOpen, setIsBookingDropdownOpen] = useState(false);
   const [isDueDateManual, setIsDueDateManual] = useState(false);
@@ -158,6 +163,8 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const costingSectionRef = useRef<HTMLDivElement | null>(null);
   const bookingSearchRef = useRef<HTMLDivElement | null>(null);
+
+  const isUsdMode = !(Number(formData.exchangeRate) > 0);
 
   // Calculate row total JPY
   const calculateLineTotal = (
@@ -177,15 +184,66 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
     const base = unitPrice * effectiveQty;
     const withTax = base * (1 + (taxRate || 0) / 100);
     if (currency === 'USD' || currency === 'EURO') {
-      return Math.round(withTax * (rate || 1));
+      if (!(rate > 0)) return 0;
+      return Math.round(withTax * rate);
     }
     return Math.round(withTax);
+  };
+
+  // Calculate row total USD (used when Exchange Rate is blank / USD Invoice Mode)
+  const calculateLineTotalUsd = (
+    currency: 'USD' | 'JPY' | 'EURO',
+    unitPrice: number,
+    quantity: number | undefined | null,
+    taxRate: number
+  ) => {
+    if (currency === 'JPY') return 0;
+    const effectiveQty =
+      quantity === undefined ||
+      quantity === null ||
+      isNaN(Number(quantity)) ||
+      Number(quantity) <= 0
+        ? 1
+        : Number(quantity);
+    const base = unitPrice * effectiveQty;
+    const withTax = base * (1 + (taxRate || 0) / 100);
+    return roundUsd(withTax);
   };
 
   // Recompute overall totals whenever items, exchange rate, or discount change
   useEffect(() => {
     if (!isOpen) return;
-    const rate = formData.exchangeRate || 1;
+    const rawRate = Number(formData.exchangeRate) || 0;
+    const usdOnly = !(rawRate > 0);
+
+    if (usdOnly) {
+      const updatedItems = items.map((item) => ({
+        ...item,
+        lineTotalUsd: calculateLineTotalUsd(
+          item.currency,
+          item.unitPrice,
+          item.quantity,
+          item.taxRate
+        ),
+        lineTotalJpy: 0,
+      }));
+      const subTotalUsd = roundUsd(
+        updatedItems.reduce((acc, cur) => acc + (cur.lineTotalUsd || 0), 0)
+      );
+      const discountUsd = roundUsd(Number(formData.discountUsd) || 0);
+      const grandTotalUsd = roundUsd(Math.max(0, subTotalUsd - discountUsd));
+
+      setFormData((prev) => ({
+        ...prev,
+        invoiceCurrency: 'USD',
+        subTotalUsd,
+        grandTotalUsd,
+        subTotalJpy: 0,
+        grandTotalJpy: 0,
+      }));
+      return;
+    }
+
     const updatedItems = items.map((item) => ({
       ...item,
       lineTotalJpy: calculateLineTotal(
@@ -193,7 +251,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
         item.unitPrice,
         item.quantity,
         item.taxRate,
-        rate
+        rawRate
       ),
     }));
 
@@ -203,10 +261,11 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
     setFormData((prev) => ({
       ...prev,
+      invoiceCurrency: 'JPY',
       subTotalJpy: subTotal,
       grandTotalJpy: grandTotal,
     }));
-  }, [isOpen, items, formData.exchangeRate, formData.discountJpy]);
+  }, [isOpen, items, formData.exchangeRate, formData.discountJpy, formData.discountUsd]);
 
   const forceClose = useCallback(() => {
     setShowUnsavedPrompt(false);
@@ -271,10 +330,14 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       setDirectActualCostJpy(
         existingCostItems.length === 0 ? Math.max(0, Math.round(initialData.actualShippingCostJpy || 0)) : 0
       );
+      setDirectActualCostUsd(
+        existingCostItems.length === 0 ? roundUsd(Math.max(0, initialData.actualShippingCostUsd || 0)) : 0
+      );
     } else if (prefillFromBooking) {
       applyBookingData(prefillFromBooking);
       setActualCostItems([]);
       setDirectActualCostJpy(0);
+      setDirectActualCostUsd(0);
     } else {
       const randomNum = Math.floor(100000 + Math.random() * 900000);
       const today = getLocalIsoDate();
@@ -297,6 +360,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
         shipmentMode: '',
         freightTerm: 'PREPAID',
         exchangeRate: 155.0,
+        invoiceCurrency: 'JPY',
         containerCount: 1,
         containerSize: "40' HC",
         containerNumbers: '',
@@ -304,7 +368,13 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
         discountJpy: 0,
         remarks: '',
         grandTotalJpy: 0,
+        subTotalUsd: 0,
+        discountUsd: 0,
+        grandTotalUsd: 0,
+        amountReceivedUsd: 0,
+        outstandingBalanceUsd: 0,
         actualShippingCostJpy: 0,
+        actualShippingCostUsd: 0,
       });
       setItems([
         {
@@ -316,10 +386,12 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
           quantity: null,
           taxRate: 0,
           lineTotalJpy: 0,
+          lineTotalUsd: 0,
         },
       ]);
       setActualCostItems([]);
       setDirectActualCostJpy(0);
+      setDirectActualCostUsd(0);
     }
   }, [initialData, prefillFromBooking, isOpen]);
 
@@ -332,10 +404,11 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   }, [isOpen, initialFocusSection]);
 
   const computedActualCostItems = useMemo(() => {
-    const fallbackRate = formData.exchangeRate || 155;
+    const fallbackRate = formData.exchangeRate && formData.exchangeRate > 0 ? formData.exchangeRate : 155;
     return actualCostItems.map((ci) => ({
       ...ci,
       lineCostJpy: computeCostItemJpy(ci, fallbackRate),
+      lineCostUsd: computeCostItemUsd(ci),
     }));
   }, [actualCostItems, formData.exchangeRate]);
 
@@ -346,10 +419,24 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
     return Math.max(0, Math.round(directActualCostJpy || 0));
   }, [computedActualCostItems, directActualCostJpy]);
 
+  const resolvedActualCostUsd = useMemo(() => {
+    if (computedActualCostItems.length > 0) {
+      return roundUsd(computedActualCostItems.reduce((sum, ci) => sum + ci.lineCostUsd, 0));
+    }
+    return roundUsd(Math.max(0, directActualCostUsd || 0));
+  }, [computedActualCostItems, directActualCostUsd]);
+
   const liveSellingJpy = Math.max(0, Math.round(formData.grandTotalJpy || 0));
+  const liveSellingUsd = roundUsd(Math.max(0, formData.grandTotalUsd || 0));
   const liveNetProfitLossJpy = liveSellingJpy - resolvedActualCostJpy;
-  const liveProfitMarginPct =
-    liveSellingJpy > 0 ? Math.round((liveNetProfitLossJpy / liveSellingJpy) * 1000) / 10 : 0;
+  const liveNetProfitLossUsd = roundUsd(liveSellingUsd - resolvedActualCostUsd);
+  const liveProfitMarginPct = isUsdMode
+    ? liveSellingUsd > 0
+      ? Math.round((liveNetProfitLossUsd / liveSellingUsd) * 1000) / 10
+      : 0
+    : liveSellingJpy > 0
+    ? Math.round((liveNetProfitLossJpy / liveSellingJpy) * 1000) / 10
+    : 0;
 
   // Filter From Booking STRICTLY by Booking Number only
   const bookingFilteredResults = useMemo(() => {
@@ -512,13 +599,24 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       id: `item-${Date.now()}`,
       details: detailsType,
       description: `${detailsType.toUpperCase()} CHARGE`,
-      currency: 'JPY',
-      unitPrice: 5000,
+      currency: isUsdMode ? 'USD' : 'JPY',
+      unitPrice: isUsdMode ? 100 : 5000,
       quantity: 1,
       taxRate: 0,
-      lineTotalJpy: 5000,
+      lineTotalJpy: isUsdMode ? 0 : 5000,
+      lineTotalUsd: isUsdMode ? 100 : 0,
     };
     setItems((prev) => [...prev, newItem]);
+  };
+
+  const handleConvertAllItemsToUsd = () => {
+    setIsDirty(true);
+    setItems((prev) =>
+      prev.map((item) => ({
+        ...item,
+        currency: 'USD',
+      }))
+    );
   };
 
   const handleItemChange = (
@@ -551,10 +649,13 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   ) => {
     setIsDirty(true);
     const seedAmount =
-      actualCostItems.length === 0 && directActualCostJpy > 0 && currency === 'JPY'
+      actualCostItems.length === 0 && !isUsdMode && directActualCostJpy > 0 && currency === 'JPY'
         ? directActualCostJpy
+        : actualCostItems.length === 0 && isUsdMode && directActualCostUsd > 0 && currency === 'USD'
+        ? directActualCostUsd
         : 0;
-    const fxRate = currency === 'JPY' ? 1 : (formData.exchangeRate || 155);
+    const fallbackFx = formData.exchangeRate && formData.exchangeRate > 0 ? formData.exchangeRate : 155;
+    const fxRate = currency === 'JPY' ? (isUsdMode ? 155 : 1) : fallbackFx;
     const newItem: QuotationCostItem = {
       id: `aci-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       category,
@@ -565,12 +666,15 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       unitCost: seedAmount,
       quantity: 1,
       taxRate: 0,
-      lineCostJpy: seedAmount,
+      lineCostJpy: currency === 'JPY' ? seedAmount : Math.round(seedAmount * fxRate),
       isPenaltyOrExtra,
       costDate: getLocalIsoDate(),
     };
     setActualCostItems((prev) => [...prev, newItem]);
-    if (seedAmount > 0) setDirectActualCostJpy(0);
+    if (seedAmount > 0) {
+      setDirectActualCostJpy(0);
+      setDirectActualCostUsd(0);
+    }
   };
 
   const handleCostItemChange = (
@@ -582,11 +686,12 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
     setActualCostItems((prev) => {
       const updated = [...prev];
       const next = { ...updated[index], [field]: value };
+      const fallbackFx = formData.exchangeRate && formData.exchangeRate > 0 ? formData.exchangeRate : 155;
       if (field === 'currency') {
         if (value === 'JPY') {
-          next.exchangeRate = 1;
+          next.exchangeRate = isUsdMode ? 155 : 1;
         } else if (!next.exchangeRate || next.exchangeRate <= 1) {
-          next.exchangeRate = formData.exchangeRate || 155;
+          next.exchangeRate = fallbackFx;
         }
       }
       updated[index] = next;
@@ -602,42 +707,87 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const rate = formData.exchangeRate || 1;
-    const finalItems = items.map((item) => ({
-      ...item,
-      lineTotalJpy: calculateLineTotal(
+    const rawRate = Number(formData.exchangeRate) || 0;
+    const usdOnly = !(rawRate > 0);
+    const now = new Date().toISOString();
+
+    const finalItems: InvoiceItem[] = items.map((item) => {
+      const lineTotalUsd = calculateLineTotalUsd(
         item.currency,
         item.unitPrice,
         item.quantity,
-        item.taxRate,
-        rate
-      ),
-    }));
+        item.taxRate
+      );
+      const lineTotalJpy = usdOnly
+        ? 0
+        : calculateLineTotal(
+            item.currency,
+            item.unitPrice,
+            item.quantity,
+            item.taxRate,
+            rawRate
+          );
+      return {
+        ...item,
+        lineTotalJpy,
+        lineTotalUsd,
+      };
+    });
 
-    const subTotal = finalItems.reduce((acc, cur) => acc + cur.lineTotalJpy, 0);
-    const discount = Number(formData.discountJpy) || 0;
-    const grandTotal = Math.max(0, subTotal - discount);
-    const now = new Date().toISOString();
+    const subTotalUsd = usdOnly
+      ? roundUsd(finalItems.reduce((acc, cur) => acc + (cur.lineTotalUsd || 0), 0))
+      : 0;
+    const discountUsd = usdOnly ? roundUsd(Number(formData.discountUsd) || 0) : 0;
+    const grandTotalUsd = usdOnly ? roundUsd(Math.max(0, subTotalUsd - discountUsd)) : 0;
 
+    const subTotalJpy = usdOnly
+      ? 0
+      : finalItems.reduce((acc, cur) => acc + cur.lineTotalJpy, 0);
+    const discountJpy = usdOnly ? 0 : Number(formData.discountJpy) || 0;
+    const grandTotalJpy = usdOnly ? 0 : Math.max(0, subTotalJpy - discountJpy);
+
+    const costFallbackRate = usdOnly ? 155 : rawRate;
     const finalCostItems = canEditCosting
       ? actualCostItems.map((ci) => ({
           ...ci,
-          lineCostJpy: computeCostItemJpy(ci, rate),
+          lineCostJpy: computeCostItemJpy(ci, costFallbackRate),
         }))
       : initialData?.actualCostItems || [];
 
-    const finalActualCostJpy = canEditCosting
+    const finalActualCostJpy = usdOnly
+      ? 0
+      : canEditCosting
       ? finalCostItems.length > 0
         ? finalCostItems.reduce((acc, ci) => acc + ci.lineCostJpy, 0)
         : Math.max(0, Math.round(directActualCostJpy || 0))
       : Math.max(0, Math.round(initialData?.actualShippingCostJpy || 0));
 
-    const finalNetPL = grandTotal - finalActualCostJpy;
-    const finalMarginPct =
-      grandTotal > 0 ? Math.round((finalNetPL / grandTotal) * 1000) / 10 : 0;
+    const finalActualCostUsd = usdOnly
+      ? canEditCosting
+        ? finalCostItems.length > 0
+          ? roundUsd(finalCostItems.reduce((acc, ci) => acc + computeCostItemUsd(ci), 0))
+          : roundUsd(Math.max(0, directActualCostUsd || 0))
+        : roundUsd(Math.max(0, initialData?.actualShippingCostUsd || 0))
+      : 0;
 
-    const received = Math.max(0, Math.min(grandTotal, Number(formData.amountReceivedJpy) || 0));
-    const hasCostInfo = finalCostItems.length > 0 || finalActualCostJpy > 0;
+    const finalNetPLJpy = usdOnly ? 0 : grandTotalJpy - finalActualCostJpy;
+    const finalNetPLUsd = usdOnly ? roundUsd(grandTotalUsd - finalActualCostUsd) : 0;
+    const finalMarginPct = usdOnly
+      ? grandTotalUsd > 0
+        ? Math.round((finalNetPLUsd / grandTotalUsd) * 1000) / 10
+        : 0
+      : grandTotalJpy > 0
+      ? Math.round((finalNetPLJpy / grandTotalJpy) * 1000) / 10
+      : 0;
+
+    const receivedJpy = usdOnly
+      ? 0
+      : Math.max(0, Math.min(grandTotalJpy, Number(formData.amountReceivedJpy) || 0));
+    const receivedUsd = usdOnly
+      ? roundUsd(Math.max(0, Math.min(grandTotalUsd, Number(formData.amountReceivedUsd) || 0)))
+      : 0;
+    const hasCostInfo =
+      finalCostItems.length > 0 || finalActualCostJpy > 0 || finalActualCostUsd > 0;
     const fallbackInvoiceNo = `YTL-FI-${Math.floor(100000 + Math.random() * 900000)}`;
     const resolvedInvoiceNo = (formData.invoiceNo || '').trim() || fallbackInvoiceNo;
     const resolvedCostUpdatedAt = canEditCosting
@@ -665,20 +815,28 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       shipmentNo: (formData.shipmentNo || '').trim(),
       shipmentMode: (formData.shipmentMode || '').trim(),
       freightTerm: formData.freightTerm || 'PREPAID',
-      exchangeRate: Number(formData.exchangeRate) || 155,
+      exchangeRate: usdOnly ? 0 : rawRate,
+      invoiceCurrency: usdOnly ? 'USD' : 'JPY',
       containerCount: Number(formData.containerCount) || 1,
       containerSize: formData.containerSize || "40' HC",
       containerNumbers: formData.containerNumbers || '',
       remarks: formData.remarks || '',
       items: finalItems,
-      subTotalJpy: subTotal,
-      discountJpy: discount,
-      grandTotalJpy: grandTotal,
-      amountReceivedJpy: received,
-      outstandingBalanceJpy: Math.max(0, grandTotal - received),
+      subTotalJpy,
+      discountJpy,
+      grandTotalJpy,
+      subTotalUsd,
+      discountUsd,
+      grandTotalUsd,
+      amountReceivedJpy: receivedJpy,
+      outstandingBalanceJpy: usdOnly ? 0 : Math.max(0, grandTotalJpy - receivedJpy),
+      amountReceivedUsd: receivedUsd,
+      outstandingBalanceUsd: usdOnly ? roundUsd(Math.max(0, grandTotalUsd - receivedUsd)) : 0,
       actualCostItems: finalCostItems,
       actualShippingCostJpy: finalActualCostJpy,
-      netProfitLossJpy: finalNetPL,
+      actualShippingCostUsd: finalActualCostUsd,
+      netProfitLossJpy: finalNetPLJpy,
+      netProfitLossUsd: finalNetPLUsd,
       profitMarginPct: finalMarginPct,
       ...(resolvedCostUpdatedAt ? { actualCostUpdatedAt: resolvedCostUpdatedAt } : {}),
       createdAt: initialData?.createdAt || now,
@@ -687,7 +845,11 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
     const computedFinance = computeCustomerInvoiceFinance(draftInvoice);
     draftInvoice.status = computedFinance.invoiceStatus;
-    draftInvoice.outstandingBalanceJpy = computedFinance.outstandingJpy;
+    if (usdOnly) {
+      draftInvoice.outstandingBalanceUsd = computedFinance.outstandingUsd;
+    } else {
+      draftInvoice.outstandingBalanceJpy = computedFinance.outstandingJpy;
+    }
 
     onSave(draftInvoice);
     forceClose();
@@ -708,11 +870,18 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
           {/* Header */}
           <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0">
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                {initialData ? 'Edit Freight Invoice' : 'Create New Freight Invoice'}
-              </h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900">
+                  {initialData ? 'Edit Freight Invoice' : 'Create New Freight Invoice'}
+                </h3>
+                {initialData?.createdAt && (
+                  <span className="px-2 py-0.5 rounded bg-slate-200/80 text-slate-700 font-mono text-[10.5px] font-semibold">
+                    Created: {formatInvoiceCreatedDateTime(initialData.createdAt)}
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                Auto-computes USD/JPY exchange rates, tax breakdown, and A4 print layout
+                Leave Exchange Rate blank for a USD-only invoice, or enter a rate for JPY conversion · Auto-captures creation date &amp; time on save
               </p>
             </div>
             <button
@@ -1117,12 +1286,31 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 </select>
               </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-1">
+              <div className="sm:col-span-2 lg:col-span-1">
+                <div className="flex items-center justify-between gap-1 mb-1 flex-wrap">
                   <label className="block text-xs font-semibold text-sky-800">
-                    Exchange Rate (USD → JPY)
+                    Exchange Rate
                   </label>
-                  <div className="flex items-center gap-1 text-[10px]">
+                  <div className="flex items-center gap-1 text-[10px] flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDirty(true);
+                        setFormData((prev) => ({
+                          ...prev,
+                          exchangeRate: 0,
+                          invoiceCurrency: 'USD',
+                        }));
+                      }}
+                      className={`px-1.5 py-0.5 rounded border font-bold transition-colors ${
+                        isUsdMode
+                          ? 'bg-emerald-700 text-white border-emerald-800 shadow-2xs'
+                          : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
+                      }`}
+                      title="Leave Exchange Rate blank to generate invoice in USD only"
+                    >
+                      Blank (USD)
+                    </button>
                     {[150, 152, 155, 158].map((r) => (
                       <button
                         key={r}
@@ -1142,10 +1330,43 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 <input
                   type="number"
                   step="0.01"
-                  value={formData.exchangeRate || 155}
-                  onChange={(e) => handleFieldChange('exchangeRate', parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 text-sm border border-sky-300 bg-sky-50/40 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-bold"
+                  min="0"
+                  placeholder="Blank = USD Invoice"
+                  value={
+                    formData.exchangeRate && formData.exchangeRate > 0
+                      ? formData.exchangeRate
+                      : ''
+                  }
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    if (raw === '') {
+                      setIsDirty(true);
+                      setFormData((prev) => ({
+                        ...prev,
+                        exchangeRate: 0,
+                        invoiceCurrency: 'USD',
+                      }));
+                    } else {
+                      const num = parseFloat(raw);
+                      setIsDirty(true);
+                      setFormData((prev) => ({
+                        ...prev,
+                        exchangeRate: isNaN(num) || num <= 0 ? 0 : num,
+                        invoiceCurrency: isNaN(num) || num <= 0 ? 'USD' : 'JPY',
+                      }));
+                    }
+                  }}
+                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-mono font-bold ${
+                    isUsdMode
+                      ? 'border-emerald-400 bg-emerald-50/50 text-emerald-950 focus:ring-emerald-500 placeholder:text-emerald-700 placeholder:font-sans placeholder:font-semibold placeholder:text-xs'
+                      : 'border-sky-300 bg-sky-50/40 text-slate-900 focus:ring-sky-500'
+                  }`}
                 />
+                {isUsdMode && (
+                  <div className="text-[10px] font-bold text-emerald-800 mt-0.5">
+                    USD Invoice Mode Active (No JPY conversion)
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1272,16 +1493,27 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
           {/* Section 4: Line Items Table */}
           <div className="border-t border-slate-200 pt-4">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Line Items & Charges Breakdown
+                  Line Items &amp; Charges Breakdown
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  Select USD or JPY; USD items automatically convert to JPY at rate {formData.exchangeRate}
+                  {isUsdMode
+                    ? 'Exchange Rate is blank — invoice will be generated entirely in USD ($) with no JPY conversion.'
+                    : `Select USD or JPY; USD items automatically convert to JPY at rate ${formData.exchangeRate}`}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {isUsdMode && items.some((i) => i.currency === 'JPY') && (
+                  <button
+                    type="button"
+                    onClick={handleConvertAllItemsToUsd}
+                    className="px-3 py-1.5 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-lg border border-amber-300 transition-colors"
+                  >
+                    Switch All Rows to USD ($)
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handleAddItem('Other Charges')}
@@ -1299,7 +1531,13 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   item.unitPrice,
                   item.quantity,
                   item.taxRate,
-                  formData.exchangeRate || 1
+                  formData.exchangeRate || 0
+                );
+                const calculatedUsd = calculateLineTotalUsd(
+                  item.currency,
+                  item.unitPrice,
+                  item.quantity,
+                  item.taxRate
                 );
 
                 return (
@@ -1452,13 +1690,15 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         </select>
                       </div>
 
-                      {/* Calculated JPY Total */}
+                      {/* Calculated Line Total */}
                       <div className="col-span-6 sm:col-span-1 text-right">
                         <label className="block text-[10px] font-bold text-slate-700 uppercase mb-0.5">
-                          JPY Total
+                          {isUsdMode ? 'USD Total' : 'JPY Total'}
                         </label>
                         <span className="font-mono text-xs font-extrabold text-sky-950 block py-1 bg-white px-2 rounded border border-slate-200">
-                          ¥{calculatedJpy.toLocaleString()}
+                          {isUsdMode
+                            ? formatInvoiceAmount(calculatedUsd, 'USD')
+                            : `¥${calculatedJpy.toLocaleString()}`}
                         </span>
                       </div>
 
@@ -1480,7 +1720,30 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                     <div className="text-[10.5px] px-2 py-1 bg-white rounded border border-slate-200 font-mono text-slate-700 flex flex-wrap items-center justify-between gap-1">
                       <div>
                         <span className="font-bold text-slate-900 font-sans">Formula: </span>
-                        {item.currency === 'USD' ? (
+                        {isUsdMode ? (
+                          item.currency === 'JPY' ? (
+                            <span className="text-amber-800 font-sans font-semibold">
+                              Row is set to JPY while Exchange Rate is blank — switch row currency to USD ($) to include in USD total.
+                            </span>
+                          ) : (
+                            <span>
+                              ${item.unitPrice.toLocaleString()}{' '}
+                              {item.quantity && Number(item.quantity) > 0
+                                ? `× ${item.quantity} QTY`
+                                : '(Blank Qty)'}{' '}
+                              ={' '}
+                              <strong className="text-emerald-900">
+                                {formatInvoiceAmount(calculatedUsd, 'USD')} USD
+                              </strong>{' '}
+                              <span className="text-slate-600 font-sans">
+                                (Direct USD · No JPY Conversion)
+                              </span>
+                              <span className="text-slate-600 font-semibold font-sans ml-1.5">
+                                [Tax: {item.taxRate || 0}%]
+                              </span>
+                            </span>
+                          )
+                        ) : item.currency === 'USD' ? (
                           <span>
                             ${item.unitPrice.toLocaleString()}{' '}
                             {item.quantity && Number(item.quantity) > 0
@@ -1524,7 +1787,24 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
           {/* Section 5: Totals, Discount & Transparent Currency Breakdown */}
           <div className="border-t border-slate-200 pt-4 space-y-4">
             {/* Currency & Tax Summary Card */}
-            {(() => {
+            {isUsdMode ? (
+              <div className="bg-emerald-50/70 border border-emerald-300 rounded-xl p-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-between border-b border-emerald-200 pb-1.5">
+                  <span className="font-extrabold uppercase tracking-wide text-emerald-950">
+                    USD Invoice Summary (No JPY Conversion)
+                  </span>
+                  <span className="font-mono text-emerald-900 font-bold bg-white px-2 py-0.5 rounded border border-emerald-300">
+                    Exchange Rate: Blank (USD Direct)
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-slate-700 pt-0.5">
+                  <span>All line charges are billed directly in US Dollars (USD).</span>
+                  <span className="font-mono font-extrabold text-emerald-900 text-sm">
+                    Grand Total: {formatInvoiceAmount(formData.grandTotalUsd || 0, 'USD')} USD
+                  </span>
+                </div>
+              </div>
+            ) : (() => {
               const rate = formData.exchangeRate || 155;
               const usdItems = items.filter((i) => i.currency === 'USD');
               const jpyItems = items.filter((i) => i.currency !== 'USD');
@@ -1604,68 +1884,145 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 />
               </div>
 
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2">
-                <div className="flex justify-between items-center text-xs text-slate-600">
-                  <span>Sub Total (JPY):</span>
-                  <span className="font-mono font-semibold text-slate-900">
-                    ¥{(formData.subTotalJpy || 0).toLocaleString()}
-                  </span>
-                </div>
+              {isUsdMode ? (
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2">
+                  <div className="flex justify-between items-center text-xs text-slate-600">
+                    <span>Sub Total (USD):</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {formatInvoiceAmount(formData.subTotalUsd || 0, 'USD')}
+                    </span>
+                  </div>
 
-                <div className="flex justify-between items-center text-xs text-slate-600">
-                  <span>Discount (JPY):</span>
-                  <div className="w-32">
-                    <input
-                      type="number"
-                      min="0"
-                      value={formData.discountJpy || 0}
-                      onChange={(e) =>
-                        handleFieldChange('discountJpy', parseInt(e.target.value) || 0)
-                      }
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded text-right font-mono"
-                    />
+                  <div className="flex justify-between items-center text-xs text-slate-600">
+                    <span>Discount (USD):</span>
+                    <div className="w-32">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={formData.discountUsd || 0}
+                        onChange={(e) =>
+                          handleFieldChange('discountUsd', roundUsd(parseFloat(e.target.value) || 0))
+                        }
+                        className="w-full px-2 py-1 text-xs border border-slate-300 rounded text-right font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-300 pt-2 flex justify-between items-center bg-emerald-50 p-2.5 rounded">
+                    <span className="font-bold text-slate-900 text-sm">Grand Total (USD):</span>
+                    <span className="font-mono font-extrabold text-lg text-emerald-800">
+                      {formatInvoiceAmount(formData.grandTotalUsd || 0, 'USD')}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center text-xs text-slate-700 pt-1">
+                    <span className="font-semibold">Amount Received (USD):</span>
+                    <div className="w-36">
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={formData.amountReceivedUsd ?? 0}
+                        onChange={(e) =>
+                          handleFieldChange(
+                            'amountReceivedUsd',
+                            roundUsd(parseFloat(e.target.value) || 0)
+                          )
+                        }
+                        className="w-full px-2 py-1 text-xs border border-sky-300 bg-white rounded text-right font-mono font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center text-xs font-bold pt-1 border-t border-slate-200">
+                    <span className="text-slate-700">Auto Outstanding Balance:</span>
+                    <span
+                      className={`font-mono ${
+                        roundUsd(
+                          Math.max(
+                            0,
+                            (formData.grandTotalUsd || 0) - (formData.amountReceivedUsd || 0)
+                          )
+                        ) > 0
+                          ? 'text-rose-700'
+                          : 'text-emerald-700'
+                      }`}
+                    >
+                      {formatInvoiceAmount(
+                        Math.max(
+                          0,
+                          (formData.grandTotalUsd || 0) - (formData.amountReceivedUsd || 0)
+                        ),
+                        'USD'
+                      )}
+                    </span>
                   </div>
                 </div>
+              ) : (
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2">
+                  <div className="flex justify-between items-center text-xs text-slate-600">
+                    <span>Sub Total (JPY):</span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      ¥{(formData.subTotalJpy || 0).toLocaleString()}
+                    </span>
+                  </div>
 
-                <div className="border-t border-slate-300 pt-2 flex justify-between items-center bg-emerald-50 p-2.5 rounded">
-                  <span className="font-bold text-slate-900 text-sm">Grand Total (JPY):</span>
-                  <span className="font-mono font-extrabold text-lg text-emerald-800">
-                    ¥{(formData.grandTotalJpy || 0).toLocaleString()}
-                  </span>
-                </div>
+                  <div className="flex justify-between items-center text-xs text-slate-600">
+                    <span>Discount (JPY):</span>
+                    <div className="w-32">
+                      <input
+                        type="number"
+                        min="0"
+                        value={formData.discountJpy || 0}
+                        onChange={(e) =>
+                          handleFieldChange('discountJpy', parseInt(e.target.value) || 0)
+                        }
+                        className="w-full px-2 py-1 text-xs border border-slate-300 rounded text-right font-mono"
+                      />
+                    </div>
+                  </div>
 
-                <div className="flex justify-between items-center text-xs text-slate-700 pt-1">
-                  <span className="font-semibold">Amount Received (JPY):</span>
-                  <div className="w-36">
-                    <input
-                      type="number"
-                      min="0"
-                      value={formData.amountReceivedJpy ?? 0}
-                      onChange={(e) =>
-                        handleFieldChange('amountReceivedJpy', parseInt(e.target.value) || 0)
-                      }
-                      className="w-full px-2 py-1 text-xs border border-sky-300 bg-white rounded text-right font-mono font-bold"
-                    />
+                  <div className="border-t border-slate-300 pt-2 flex justify-between items-center bg-emerald-50 p-2.5 rounded">
+                    <span className="font-bold text-slate-900 text-sm">Grand Total (JPY):</span>
+                    <span className="font-mono font-extrabold text-lg text-emerald-800">
+                      ¥{(formData.grandTotalJpy || 0).toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="flex justify-between items-center text-xs text-slate-700 pt-1">
+                    <span className="font-semibold">Amount Received (JPY):</span>
+                    <div className="w-36">
+                      <input
+                        type="number"
+                        min="0"
+                        value={formData.amountReceivedJpy ?? 0}
+                        onChange={(e) =>
+                          handleFieldChange('amountReceivedJpy', parseInt(e.target.value) || 0)
+                        }
+                        className="w-full px-2 py-1 text-xs border border-sky-300 bg-white rounded text-right font-mono font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center text-xs font-bold pt-1 border-t border-slate-200">
+                    <span className="text-slate-700">Auto Outstanding Balance:</span>
+                    <span
+                      className={`font-mono ${
+                        Math.max(0, (formData.grandTotalJpy || 0) - (formData.amountReceivedJpy || 0)) > 0
+                          ? 'text-rose-700'
+                          : 'text-emerald-700'
+                      }`}
+                    >
+                      ¥
+                      {Math.max(
+                        0,
+                        (formData.grandTotalJpy || 0) - (formData.amountReceivedJpy || 0)
+                      ).toLocaleString()}
+                    </span>
                   </div>
                 </div>
-
-                <div className="flex justify-between items-center text-xs font-bold pt-1 border-t border-slate-200">
-                  <span className="text-slate-700">Auto Outstanding Balance:</span>
-                  <span
-                    className={`font-mono ${
-                      Math.max(0, (formData.grandTotalJpy || 0) - (formData.amountReceivedJpy || 0)) > 0
-                        ? 'text-rose-700'
-                        : 'text-emerald-700'
-                    }`}
-                  >
-                    ¥
-                    {Math.max(
-                      0,
-                      (formData.grandTotalJpy || 0) - (formData.amountReceivedJpy || 0)
-                    ).toLocaleString()}
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -1755,26 +2112,44 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
               <div className="bg-white border border-amber-200 rounded-lg p-3 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                 <div>
                   <label className="block text-xs font-bold text-slate-800 mb-1">
-                    Quick Total Actual Cost (JPY)
+                    {isUsdMode ? 'Quick Total Actual Cost (USD)' : 'Quick Total Actual Cost (JPY)'}
                   </label>
                   <p className="text-[11px] text-slate-500">
-                    Enter a flat JPY total here, or use the <strong>Quick Add</strong> buttons above for USD/JPY itemized costs, exchange rates, drayage &amp; penalties.
+                    Enter a flat {isUsdMode ? 'USD' : 'JPY'} total here, or use the <strong>Quick Add</strong> buttons above for USD/JPY itemized costs, exchange rates, drayage &amp; penalties.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-mono font-bold text-slate-600">¥</span>
-                  <input
-                    type="number"
-                    min="0"
-                    disabled={!canEditCosting}
-                    value={directActualCostJpy || ''}
-                    onChange={(e) => {
-                      setIsDirty(true);
-                      setDirectActualCostJpy(Math.max(0, parseInt(e.target.value, 10) || 0));
-                    }}
-                    placeholder="0"
-                    className="w-full px-3 py-2 text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
-                  />
+                  <span className="text-sm font-mono font-bold text-slate-600">
+                    {isUsdMode ? '$' : '¥'}
+                  </span>
+                  {isUsdMode ? (
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      disabled={!canEditCosting}
+                      value={directActualCostUsd || ''}
+                      onChange={(e) => {
+                        setIsDirty(true);
+                        setDirectActualCostUsd(roundUsd(Math.max(0, parseFloat(e.target.value) || 0)));
+                      }}
+                      placeholder="0.00"
+                      className="w-full px-3 py-2 text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+                    />
+                  ) : (
+                    <input
+                      type="number"
+                      min="0"
+                      disabled={!canEditCosting}
+                      value={directActualCostJpy || ''}
+                      onChange={(e) => {
+                        setIsDirty(true);
+                        setDirectActualCostJpy(Math.max(0, parseInt(e.target.value, 10) || 0));
+                      }}
+                      placeholder="0"
+                      className="w-full px-3 py-2 text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+                    />
+                  )}
                 </div>
               </div>
             ) : (
@@ -1849,11 +2224,13 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           type="number"
                           step="0.01"
                           min="0"
-                          disabled={!canEditCosting || ci.currency === 'JPY'}
+                          disabled={!canEditCosting || (ci.currency === 'JPY' && !isUsdMode)}
                           value={
                             ci.currency === 'JPY'
-                              ? 1
-                              : (ci.exchangeRate ?? formData.exchangeRate ?? 155)
+                              ? isUsdMode
+                                ? ci.exchangeRate || 155
+                                : 1
+                              : (ci.exchangeRate ?? (formData.exchangeRate && formData.exchangeRate > 0 ? formData.exchangeRate : 155))
                           }
                           onChange={(e) =>
                             handleCostItemChange(
@@ -1864,7 +2241,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           }
                           title="Actual Exchange Rate for this cost item"
                           className={`w-full px-1.5 py-1.5 border rounded font-mono font-bold ${
-                            ci.currency === 'JPY'
+                            ci.currency === 'JPY' && !isUsdMode
                               ? 'border-slate-200 bg-slate-100 text-slate-400'
                               : 'border-sky-300 bg-sky-50/50 text-sky-950'
                           }`}
@@ -1907,10 +2284,12 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
                       <div className="col-span-9 sm:col-span-1 text-right">
                         <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
-                          JPY Cost
+                          {isUsdMode ? 'USD Cost' : 'JPY Cost'}
                         </label>
                         <div className="font-mono font-extrabold text-slate-900 py-1.5 bg-slate-50 px-1.5 rounded border border-slate-200 tabular-nums">
-                          ¥{ci.lineCostJpy.toLocaleString()}
+                          {isUsdMode
+                            ? formatInvoiceAmount(ci.lineCostUsd, 'USD')
+                            : `¥${ci.lineCostJpy.toLocaleString()}`}
                         </div>
                       </div>
                     </div>
@@ -1973,74 +2352,90 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
             )}
 
             {/* Live Selling vs Actual Cost vs Net Profit / Loss Cards */}
-            {canViewProfitLoss ? (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <div className="bg-white border border-sky-200 rounded-lg p-3">
-                  <div className="text-[10px] font-bold uppercase text-sky-800">
-                    A. Selling Price (Customer)
-                  </div>
-                  <div className="text-lg font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
-                    ¥{liveSellingJpy.toLocaleString()}
-                  </div>
-                  <div className="text-[10px] text-slate-500">Synced automatically from Grand Total</div>
-                </div>
+            {canViewProfitLoss ? (() => {
+              const displaySelling = isUsdMode
+                ? formatInvoiceAmount(liveSellingUsd, 'USD')
+                : `¥${liveSellingJpy.toLocaleString()}`;
+              const displayCost = isUsdMode
+                ? formatInvoiceAmount(resolvedActualCostUsd, 'USD')
+                : `¥${resolvedActualCostJpy.toLocaleString()}`;
+              const netVal = isUsdMode ? liveNetProfitLossUsd : liveNetProfitLossJpy;
+              const activeCostCount = isUsdMode ? resolvedActualCostUsd : resolvedActualCostJpy;
 
-                <div className="bg-white border border-amber-300 rounded-lg p-3">
-                  <div className="text-[10px] font-bold uppercase text-amber-800">
-                    B. Total Actual Cost
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                  <div className="bg-white border border-sky-200 rounded-lg p-3">
+                    <div className="text-[10px] font-bold uppercase text-sky-800">
+                      A. Selling Price (Customer)
+                    </div>
+                    <div className="text-lg font-mono font-extrabold text-slate-900 mt-0.5 tabular-nums">
+                      {displaySelling}
+                    </div>
+                    <div className="text-[10px] text-slate-500">Synced automatically from Grand Total</div>
                   </div>
-                  <div className="text-lg font-mono font-extrabold text-amber-950 mt-0.5 tabular-nums">
-                    ¥{resolvedActualCostJpy.toLocaleString()}
-                  </div>
-                  <div className="text-[10px] text-slate-500">
-                    {actualCostItems.length > 0
-                      ? `${actualCostItems.length} cost item(s)`
-                      : resolvedActualCostJpy > 0
-                      ? 'Direct flat cost amount'
-                      : 'Not entered yet'}
-                  </div>
-                </div>
 
-                <div
-                  className={`border-2 rounded-lg p-3 ${
-                    liveNetProfitLossJpy >= 0
-                      ? 'bg-emerald-50 border-emerald-400'
-                      : 'bg-rose-50 border-rose-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`text-[10px] font-extrabold uppercase ${
-                        liveNetProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-800'
-                      }`}
-                    >
-                      C. Net {liveNetProfitLossJpy >= 0 ? 'Profit' : 'Loss'}
-                    </span>
-                    {liveNetProfitLossJpy >= 0 ? (
-                      <TrendingUp className="w-4 h-4 text-emerald-700" />
-                    ) : (
-                      <TrendingDown className="w-4 h-4 text-rose-700" />
-                    )}
+                  <div className="bg-white border border-amber-300 rounded-lg p-3">
+                    <div className="text-[10px] font-bold uppercase text-amber-800">
+                      B. Total Actual Cost
+                    </div>
+                    <div className="text-lg font-mono font-extrabold text-amber-950 mt-0.5 tabular-nums">
+                      {displayCost}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {actualCostItems.length > 0
+                        ? `${actualCostItems.length} cost item(s)`
+                        : activeCostCount > 0
+                        ? 'Direct flat cost amount'
+                        : 'Not entered yet'}
+                    </div>
                   </div>
+
                   <div
-                    className={`text-lg font-mono font-extrabold mt-0.5 tabular-nums ${
-                      liveNetProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                    className={`border-2 rounded-lg p-3 ${
+                      netVal >= 0
+                        ? 'bg-emerald-50 border-emerald-400'
+                        : 'bg-rose-50 border-rose-400'
                     }`}
                   >
-                    {liveNetProfitLossJpy >= 0 ? '+' : '-'}¥{Math.abs(liveNetProfitLossJpy).toLocaleString()}
-                  </div>
-                  <div className="text-[10px] font-semibold text-slate-600">
-                    Margin: {liveProfitMarginPct}% · Selling − Actual Cost
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`text-[10px] font-extrabold uppercase ${
+                          netVal >= 0 ? 'text-emerald-800' : 'text-rose-800'
+                        }`}
+                      >
+                        C. Net {netVal >= 0 ? 'Profit' : 'Loss'}
+                      </span>
+                      {netVal >= 0 ? (
+                        <TrendingUp className="w-4 h-4 text-emerald-700" />
+                      ) : (
+                        <TrendingDown className="w-4 h-4 text-rose-700" />
+                      )}
+                    </div>
+                    <div
+                      className={`text-lg font-mono font-extrabold mt-0.5 tabular-nums ${
+                        netVal >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                      }`}
+                    >
+                      {netVal >= 0 ? '+' : '-'}
+                      {isUsdMode
+                        ? formatInvoiceAmount(Math.abs(netVal), 'USD')
+                        : `¥${Math.abs(netVal).toLocaleString()}`}
+                    </div>
+                    <div className="text-[10px] font-semibold text-slate-600">
+                      Margin: {liveProfitMarginPct}% · Selling − Actual Cost
+                    </div>
                   </div>
                 </div>
-              </div>
-            ) : (
+              );
+            })() : (
               <div className="bg-white border border-amber-300 rounded-lg p-3 flex items-center justify-between text-xs">
                 <span className="font-bold text-amber-900">
                   Total Actual Cost Entered:
                 </span>
                 <span className="font-mono font-extrabold text-base text-amber-950">
-                  ¥{resolvedActualCostJpy.toLocaleString()}
+                  {isUsdMode
+                    ? formatInvoiceAmount(resolvedActualCostUsd, 'USD')
+                    : `¥${resolvedActualCostJpy.toLocaleString()}`}
                 </span>
               </div>
             )}

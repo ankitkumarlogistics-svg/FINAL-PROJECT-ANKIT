@@ -10,6 +10,9 @@ import {
   computeCustomerInvoiceFinance,
   computeInvoiceProfitLoss,
   computeOverallProfitLossSummary,
+  formatInvoiceAmount,
+  isUsdOnlyInvoice,
+  roundUsd,
 } from '../utils/interconnection';
 import {
   TrendingUp,
@@ -203,7 +206,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
       enrichedInvoices
         .filter(
           ({ finance }) =>
-            finance.outstandingJpy > 0 &&
+            finance.outstandingAmount > 0 &&
             (finance.deadlineInfo.isOverdue || finance.displayStatus === 'Overdue')
         )
         .sort(
@@ -218,7 +221,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
       enrichedInvoices
         .filter(
           ({ finance }) =>
-            finance.outstandingJpy > 0 &&
+            finance.outstandingAmount > 0 &&
             !finance.deadlineInfo.isOverdue &&
             finance.displayStatus !== 'Overdue' &&
             finance.deadlineInfo.isApproaching
@@ -235,7 +238,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
   const receivedRows = useMemo(
     () =>
       enrichedInvoices
-        .filter(({ finance }) => finance.receivedJpy > 0)
+        .filter(({ finance }) => finance.receivedAmount > 0)
         .sort((a, b) => {
           const da = a.invoice.lastPaymentDate || a.invoice.date || '';
           const db = b.invoice.lastPaymentDate || b.invoice.date || '';
@@ -254,14 +257,26 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
     [overdueRows]
   );
 
+  const overdueTotalUsd = useMemo(
+    () => roundUsd(overdueRows.reduce((s, r) => s + r.finance.outstandingUsd, 0)),
+    [overdueRows]
+  );
+
   const dueSoonTotalJpy = useMemo(
     () => dueSoonRows.reduce((s, r) => s + r.finance.outstandingJpy, 0),
+    [dueSoonRows]
+  );
+
+  const dueSoonTotalUsd = useMemo(
+    () => roundUsd(dueSoonRows.reduce((s, r) => s + r.finance.outstandingUsd, 0)),
     [dueSoonRows]
   );
 
   const collectionPct =
     summary.totalRevenueJpy > 0
       ? Math.min(100, Math.round((summary.collectedCustomerJpy / summary.totalRevenueJpy) * 100))
+      : summary.totalRevenueUsd > 0
+      ? Math.min(100, Math.round((summary.collectedCustomerUsd / summary.totalRevenueUsd) * 100))
       : 0;
 
   const filteredShipmentRows = useMemo(() => {
@@ -284,7 +299,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
   const openQuickCollect = (inv: FreightInvoice) => {
     const fin = computeCustomerInvoiceFinance(inv);
     setCollectingInvoice(inv);
-    setCollectAmount(fin.outstandingJpy);
+    setCollectAmount(fin.outstandingAmount);
     setCollectDate(new Date().toISOString().slice(0, 10));
     setCollectMethod('Bank Transfer (SMBC)');
   };
@@ -293,6 +308,41 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
     e.preventDefault();
     if (!collectingInvoice) return;
     const prevFin = computeCustomerInvoiceFinance(collectingInvoice);
+    const isUsd = isUsdOnlyInvoice(collectingInvoice);
+
+    if (isUsd) {
+      const addUsd = roundUsd(Math.max(0, Number(collectAmount) || 0));
+      if (addUsd <= 0) {
+        setCollectingInvoice(null);
+        return;
+      }
+      const newReceivedUsd = roundUsd(Math.min(prevFin.totalUsd, prevFin.receivedUsd + addUsd));
+      const newOutstandingUsd = roundUsd(Math.max(0, prevFin.totalUsd - newReceivedUsd));
+      const newTx: PaymentTransaction = {
+        id: `cpay-${Date.now()}`,
+        date: collectDate,
+        amountJpy: 0,
+        amountUsd: addUsd,
+        method: collectMethod,
+        notes: 'Recorded from Owner View',
+      };
+      const draft: FreightInvoice = {
+        ...collectingInvoice,
+        amountReceivedUsd: newReceivedUsd,
+        outstandingBalanceUsd: newOutstandingUsd,
+        amountReceivedJpy: 0,
+        outstandingBalanceJpy: 0,
+        lastPaymentDate: collectDate,
+        paymentHistory: [...(collectingInvoice.paymentHistory || []), newTx],
+        updatedAt: new Date().toISOString(),
+      };
+      const nextFin = computeCustomerInvoiceFinance(draft);
+      draft.status = nextFin.invoiceStatus;
+      onSaveInvoice(draft);
+      setCollectingInvoice(null);
+      return;
+    }
+
     const addAmt = Math.max(0, Math.round(Number(collectAmount) || 0));
     if (addAmt <= 0) {
       setCollectingInvoice(null);
@@ -407,6 +457,16 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
               {summary.netProfitLossJpy >= 0 ? '+' : '-'}¥
               {Math.abs(summary.netProfitLossJpy).toLocaleString()}
             </div>
+            {summary.usdInvoiceCount > 0 && (
+              <div
+                className={`text-sm font-mono font-extrabold tabular-nums ${
+                  summary.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                }`}
+              >
+                + {summary.netProfitLossUsd >= 0 ? '+' : '-'}
+                {formatInvoiceAmount(Math.abs(summary.netProfitLossUsd), 'USD')} USD ({summary.usdInvoiceCount})
+              </div>
+            )}
           </div>
 
           <div className="pt-3 border-t border-slate-200/80 text-xs text-slate-700 space-y-1">
@@ -414,12 +474,14 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
               <span>{text.customerBill}:</span>
               <strong className="font-mono tabular-nums">
                 ¥{summary.totalRevenueJpy.toLocaleString()}
+                {summary.usdInvoiceCount > 0 && ` + ${formatInvoiceAmount(summary.totalRevenueUsd, 'USD')}`}
               </strong>
             </div>
             <div className="flex items-center justify-between">
               <span>{text.shippingCost}:</span>
               <strong className="font-mono tabular-nums text-amber-800">
                 − ¥{summary.totalCostJpy.toLocaleString()}
+                {summary.usdInvoiceCount > 0 && ` − ${formatInvoiceAmount(summary.totalCostUsd, 'USD')}`}
               </strong>
             </div>
             <div className="text-[11px] text-slate-500 pt-0.5">{text.formulaText}</div>
@@ -440,6 +502,11 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
             <div className="text-2xl sm:text-3xl font-extrabold font-mono text-emerald-700 tabular-nums">
               ¥{summary.collectedCustomerJpy.toLocaleString()}
             </div>
+            {summary.usdInvoiceCount > 0 && (
+              <div className="text-sm font-mono font-bold text-emerald-700 tabular-nums">
+                + {formatInvoiceAmount(summary.collectedCustomerUsd, 'USD')} USD
+              </div>
+            )}
             <div className="text-xs text-slate-600">{text.receivedSub}</div>
           </div>
 
@@ -481,6 +548,11 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
             <div className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900 tabular-nums">
               ¥{summary.pendingCustomerJpy.toLocaleString()}
             </div>
+            {summary.usdInvoiceCount > 0 && (
+              <div className="text-sm font-mono font-bold text-sky-800 tabular-nums">
+                + {formatInvoiceAmount(summary.pendingCustomerUsd, 'USD')} USD
+              </div>
+            )}
           </div>
 
           <div className="w-full pt-3 border-t border-slate-200/70 space-y-1 text-xs">
@@ -493,13 +565,15 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                   overdueRows.length > 0 ? 'text-rose-700' : 'text-slate-700'
                 }`}
               >
-                ¥{overdueTotalJpy.toLocaleString()} ({overdueRows.length})
+                ¥{overdueTotalJpy.toLocaleString()}
+                {overdueTotalUsd > 0 && ` + ${formatInvoiceAmount(overdueTotalUsd, 'USD')}`} ({overdueRows.length})
               </strong>
             </div>
             <div className="flex items-center justify-between text-slate-600">
               <span>{text.dueSoonSub}:</span>
               <strong className="font-mono tabular-nums text-amber-800">
-                ¥{dueSoonTotalJpy.toLocaleString()} ({dueSoonRows.length})
+                ¥{dueSoonTotalJpy.toLocaleString()}
+                {dueSoonTotalUsd > 0 && ` + ${formatInvoiceAmount(dueSoonTotalUsd, 'USD')}`} ({dueSoonRows.length})
               </strong>
             </div>
           </div>
@@ -676,11 +750,11 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                     <div className="flex flex-wrap items-center gap-4 shrink-0">
                       <div className="text-left md:text-right">
                         <div className="text-[11px] text-slate-500">
-                          Bill: ¥{finance.totalJpy.toLocaleString()} · Paid: ¥
-                          {finance.receivedJpy.toLocaleString()}
+                          Bill: {formatInvoiceAmount(finance.totalAmount, finance.currency)} · Paid:{' '}
+                          {formatInvoiceAmount(finance.receivedAmount, finance.currency)}
                         </div>
                         <div className="text-lg font-mono font-extrabold text-rose-700 tabular-nums">
-                          Due: ¥{finance.outstandingJpy.toLocaleString()}
+                          Due: {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
                         </div>
                       </div>
 
@@ -749,12 +823,12 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                   <div className="flex flex-wrap items-center gap-4 shrink-0">
                     <div className="text-left md:text-right">
                       <div className="text-lg font-mono font-extrabold text-emerald-700 tabular-nums">
-                        +¥{finance.receivedJpy.toLocaleString()}
+                        +{formatInvoiceAmount(finance.receivedAmount, finance.currency)}
                       </div>
                       <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                        Total Bill: ¥{finance.totalJpy.toLocaleString()}
-                        {finance.outstandingJpy > 0
-                          ? ` · Remaining: ¥${finance.outstandingJpy.toLocaleString()}`
+                        Total Bill: {formatInvoiceAmount(finance.totalAmount, finance.currency)}
+                        {finance.outstandingAmount > 0
+                          ? ` · Remaining: ${formatInvoiceAmount(finance.outstandingAmount, finance.currency)}`
                           : ''}
                       </div>
                     </div>
@@ -851,7 +925,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                         <div>
                           <div className="text-[11px] text-slate-500">{text.customerBill}</div>
                           <div className="text-sm font-mono font-bold text-slate-900 tabular-nums">
-                            ¥{pl.sellingJpy.toLocaleString()}
+                            {formatInvoiceAmount(pl.sellingAmount, pl.currency)}
                           </div>
                         </div>
 
@@ -859,7 +933,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                           <div className="text-[11px] text-slate-500">{text.shippingCost}</div>
                           {pl.hasCostEntered ? (
                             <div className="text-sm font-mono font-bold text-amber-800 tabular-nums">
-                              ¥{pl.actualCostJpy.toLocaleString()}
+                              {formatInvoiceAmount(pl.actualCostAmount, pl.currency)}
                             </div>
                           ) : (
                             <div className="text-xs font-bold text-amber-700">
@@ -877,8 +951,8 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                               pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
                             }`}
                           >
-                            {pl.netProfitLossJpy >= 0 ? '+' : '-'}¥
-                            {Math.abs(pl.netProfitLossJpy).toLocaleString()}
+                            {pl.netProfitLossAmount >= 0 ? '+' : '-'}
+                            {formatInvoiceAmount(Math.abs(pl.netProfitLossAmount), pl.currency)}
                           </div>
                         </div>
                       </div>
@@ -984,13 +1058,20 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
             <form onSubmit={handleSaveQuickCollect} className="p-5 space-y-4 text-sm">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Amount Received (JPY)
+                  Amount Received ({isUsdOnlyInvoice(collectingInvoice) ? 'USD' : 'JPY'})
                 </label>
                 <input
                   type="number"
                   min="0"
+                  step={isUsdOnlyInvoice(collectingInvoice) ? '0.01' : '1'}
                   value={collectAmount}
-                  onChange={(e) => setCollectAmount(parseInt(e.target.value, 10) || 0)}
+                  onChange={(e) =>
+                    setCollectAmount(
+                      isUsdOnlyInvoice(collectingInvoice)
+                        ? parseFloat(e.target.value) || 0
+                        : parseInt(e.target.value, 10) || 0
+                    )
+                  }
                   className="w-full px-3 py-2.5 text-base font-mono font-bold border border-slate-300 rounded-lg"
                 />
               </div>
