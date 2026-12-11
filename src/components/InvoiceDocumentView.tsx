@@ -21,28 +21,77 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
 }) => {
   const isUsdInvoice = isUsdOnlyInvoice(invoice);
   const createdDateTime = formatInvoiceCreatedDateTime(invoice.createdAt);
+  const activeRate = Number(invoice.exchangeRate) > 0 ? Number(invoice.exchangeRate) : 155;
 
-  const computedUsdItemsTotal = invoice.items.reduce((sum, item) => {
-    if (typeof item.lineTotalUsd === 'number') return sum + item.lineTotalUsd;
-    if (item.currency === 'JPY') return sum;
+  const resolvedItemsWithTotals = invoice.items.map((item) => {
     const hasQty =
       item.quantity !== undefined &&
       item.quantity !== null &&
       String(item.quantity).trim() !== '' &&
       Number(item.quantity) > 0;
     const qty = hasQty ? Number(item.quantity) : 1;
-    return sum + roundUsd(item.unitPrice * qty * (1 + (item.taxRate || 0) / 100));
-  }, 0);
+    const originalTotal = item.unitPrice * qty;
+    const taxMultiplier = 1 + (item.taxRate || 0) / 100;
+
+    const computedRowUsd =
+      item.currency === 'JPY' ? 0 : roundUsd(originalTotal * taxMultiplier);
+    const rowTotalUsd =
+      typeof item.lineTotalUsd === 'number' && (item.lineTotalUsd > 0 || item.unitPrice === 0)
+        ? item.lineTotalUsd
+        : computedRowUsd;
+
+    const computedRowJpy =
+      item.currency === 'USD' || item.currency === 'EURO'
+        ? Math.round(originalTotal * taxMultiplier * activeRate)
+        : Math.round(originalTotal * taxMultiplier);
+    const rowTotalJpy =
+      typeof item.lineTotalJpy === 'number' && (item.lineTotalJpy > 0 || item.unitPrice === 0)
+        ? Math.round(item.lineTotalJpy)
+        : computedRowJpy;
+
+    return {
+      item,
+      hasQty,
+      qty,
+      originalTotal,
+      rowTotalUsd,
+      rowTotalJpy,
+    };
+  });
+
+  const computedUsdItemsTotal = resolvedItemsWithTotals.reduce(
+    (sum, r) => sum + r.rowTotalUsd,
+    0
+  );
   const displaySubTotalUsd =
-    typeof invoice.subTotalUsd === 'number'
+    typeof invoice.subTotalUsd === 'number' &&
+    (invoice.subTotalUsd > 0 || computedUsdItemsTotal === 0)
       ? invoice.subTotalUsd
       : roundUsd(computedUsdItemsTotal);
   const displayDiscountUsd = roundUsd(invoice.discountUsd || 0);
   const displayGrandTotalUsd =
-    typeof invoice.grandTotalUsd === 'number'
+    typeof invoice.grandTotalUsd === 'number' &&
+    (invoice.grandTotalUsd > 0 || displaySubTotalUsd === 0)
       ? invoice.grandTotalUsd
       : roundUsd(Math.max(0, displaySubTotalUsd - displayDiscountUsd));
-  const activeDiscount = isUsdInvoice ? displayDiscountUsd : invoice.discountJpy || 0;
+
+  const computedJpyItemsTotal = resolvedItemsWithTotals.reduce(
+    (sum, r) => sum + r.rowTotalJpy,
+    0
+  );
+  const displaySubTotalJpy =
+    typeof invoice.subTotalJpy === 'number' &&
+    (invoice.subTotalJpy > 0 || computedJpyItemsTotal === 0)
+      ? Math.round(invoice.subTotalJpy)
+      : computedJpyItemsTotal;
+  const displayDiscountJpy = Math.round(invoice.discountJpy || 0);
+  const displayGrandTotalJpy =
+    typeof invoice.grandTotalJpy === 'number' &&
+    (invoice.grandTotalJpy > 0 || displaySubTotalJpy === 0)
+      ? Math.round(invoice.grandTotalJpy)
+      : Math.max(0, displaySubTotalJpy - displayDiscountJpy);
+
+  const activeDiscount = isUsdInvoice ? displayDiscountUsd : displayDiscountJpy;
 
   return (
     <div
@@ -297,88 +346,76 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {invoice.items.map((item, idx) => {
-                  const hasQty =
-                    item.quantity !== undefined &&
-                    item.quantity !== null &&
-                    String(item.quantity).trim() !== '' &&
-                    Number(item.quantity) > 0;
-                  const qty = hasQty ? Number(item.quantity) : 1;
-                  const originalTotal = item.unitPrice * qty;
-                  const rate = invoice.exchangeRate || 155;
-                  const isUsd = item.currency === 'USD';
+                {resolvedItemsWithTotals.map(
+                  ({ item, hasQty, qty, originalTotal, rowTotalUsd, rowTotalJpy }, idx) => {
+                    const rate = activeRate;
+                    const isUsd = item.currency === 'USD';
 
-                  const rowTotalUsd =
-                    typeof item.lineTotalUsd === 'number'
-                      ? item.lineTotalUsd
-                      : item.currency === 'JPY'
-                      ? 0
-                      : roundUsd(originalTotal * (1 + (item.taxRate || 0) / 100));
-
-                  return (
-                    <tr
-                      key={item.id || idx}
-                      className="border-b border-slate-300 hover:bg-slate-50/50"
-                    >
-                      <td className="p-1.5 font-bold text-slate-800 border-r border-slate-300">
-                        {item.details}
-                      </td>
-                      <td className="p-1.5 text-slate-800 border-r border-slate-300">
-                        {item.description}
-                      </td>
-                      <td className="p-1.5 text-right font-mono text-slate-800 border-r border-slate-300">
-                        {isUsd || item.currency === 'EURO'
-                          ? `${item.currency === 'EURO' ? '€' : '$'}${item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                          : `¥${item.unitPrice.toLocaleString()}`}
-                      </td>
-                      <td className="p-1.5 text-center font-mono font-bold text-sky-950 border-r border-slate-300 bg-sky-50/30">
-                        {hasQty ? (
-                          <span>{item.quantity}</span>
-                        ) : (
-                          <span className="text-transparent select-none"> </span>
-                        )}
-                      </td>
-                      <td className="p-1.5 text-right font-mono font-bold text-slate-900 border-r border-slate-300">
-                        {isUsd || item.currency === 'EURO'
-                          ? `${item.currency === 'EURO' ? '€' : '$'}${originalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                          : `¥${originalTotal.toLocaleString()}`}
-                      </td>
-                      <td className="p-1.5 text-[10px] text-slate-700 border-r border-slate-300 font-mono">
-                        {isUsdInvoice ? (
-                          <span className="text-sky-900 font-semibold">
-                            {item.currency === 'JPY'
-                              ? 'Domestic JPY (No FX)'
-                              : hasQty && qty > 1
-                              ? `$${item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} × ${qty}`
-                              : 'USD Direct'}
-                          </span>
-                        ) : isUsd ? (
-                          <span className="text-sky-900 font-semibold">
-                            {hasQty && qty > 1
-                              ? `$${item.unitPrice.toLocaleString()} × ${qty} × ¥${rate}`
-                              : `$${originalTotal.toLocaleString()} × ¥${rate}`}
-                          </span>
-                        ) : (
-                          <span className="text-slate-500 font-sans">
-                            {hasQty && qty > 1 ? `¥${item.unitPrice.toLocaleString()} × ${qty}` : 'Domestic JPY'}
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-1.5 text-center text-[10px] font-mono text-slate-700 border-r border-slate-300">
-                        {item.taxRate > 0 ? (
-                          <span className="text-amber-900 font-semibold">10%</span>
-                        ) : (
-                          <span className="text-slate-600 font-semibold">0%</span>
-                        )}
-                      </td>
-                      <td className="p-1.5 text-right font-mono font-bold text-slate-900">
-                        {isUsdInvoice
-                          ? formatInvoiceAmount(rowTotalUsd, 'USD')
-                          : `¥${item.lineTotalJpy.toLocaleString()}`}
-                      </td>
-                    </tr>
-                  );
-                })}
+                    return (
+                      <tr
+                        key={item.id || idx}
+                        className="border-b border-slate-300 hover:bg-slate-50/50"
+                      >
+                        <td className="p-1.5 font-bold text-slate-800 border-r border-slate-300">
+                          {item.details}
+                        </td>
+                        <td className="p-1.5 text-slate-800 border-r border-slate-300">
+                          {item.description}
+                        </td>
+                        <td className="p-1.5 text-right font-mono text-slate-800 border-r border-slate-300">
+                          {isUsd || item.currency === 'EURO'
+                            ? `${item.currency === 'EURO' ? '€' : '$'}${item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                            : `¥${item.unitPrice.toLocaleString()}`}
+                        </td>
+                        <td className="p-1.5 text-center font-mono font-bold text-sky-950 border-r border-slate-300 bg-sky-50/30">
+                          {hasQty ? (
+                            <span>{item.quantity}</span>
+                          ) : (
+                            <span className="text-transparent select-none"> </span>
+                          )}
+                        </td>
+                        <td className="p-1.5 text-right font-mono font-bold text-slate-900 border-r border-slate-300">
+                          {isUsd || item.currency === 'EURO'
+                            ? `${item.currency === 'EURO' ? '€' : '$'}${originalTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                            : `¥${originalTotal.toLocaleString()}`}
+                        </td>
+                        <td className="p-1.5 text-[10px] text-slate-700 border-r border-slate-300 font-mono">
+                          {isUsdInvoice ? (
+                            <span className="text-sky-900 font-semibold">
+                              {item.currency === 'JPY'
+                                ? 'Domestic JPY (No FX)'
+                                : hasQty && qty > 1
+                                ? `$${item.unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} × ${qty}`
+                                : 'USD Direct'}
+                            </span>
+                          ) : isUsd ? (
+                            <span className="text-sky-900 font-semibold">
+                              {hasQty && qty > 1
+                                ? `$${item.unitPrice.toLocaleString()} × ${qty} × ¥${rate}`
+                                : `$${originalTotal.toLocaleString()} × ¥${rate}`}
+                            </span>
+                          ) : (
+                            <span className="text-slate-500 font-sans">
+                              {hasQty && qty > 1 ? `¥${item.unitPrice.toLocaleString()} × ${qty}` : 'Domestic JPY'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-1.5 text-center text-[10px] font-mono text-slate-700 border-r border-slate-300">
+                          {item.taxRate > 0 ? (
+                            <span className="text-amber-900 font-semibold">10%</span>
+                          ) : (
+                            <span className="text-slate-600 font-semibold">0%</span>
+                          )}
+                        </td>
+                        <td className="p-1.5 text-right font-mono font-bold text-slate-900">
+                          {isUsdInvoice
+                            ? formatInvoiceAmount(rowTotalUsd, 'USD')
+                            : `¥${rowTotalJpy.toLocaleString()}`}
+                        </td>
+                      </tr>
+                    );
+                  }
+                )}
 
                 {/* Sub Total */}
                 <tr className="border-b border-slate-300 font-bold bg-slate-50">
@@ -391,7 +428,7 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                   <td className="p-1.5 text-right font-mono text-slate-900 text-xs">
                     {isUsdInvoice
                       ? formatInvoiceAmount(displaySubTotalUsd, 'USD')
-                      : `¥${invoice.subTotalJpy.toLocaleString()}`}
+                      : `¥${displaySubTotalJpy.toLocaleString()}`}
                   </td>
                 </tr>
 
@@ -405,7 +442,7 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
                     <td className="p-1.5 text-right font-mono text-rose-700 font-semibold">
                       -{isUsdInvoice
                         ? formatInvoiceAmount(displayDiscountUsd, 'USD')
-                        : `¥${invoice.discountJpy.toLocaleString()}`}
+                        : `¥${displayDiscountJpy.toLocaleString()}`}
                     </td>
                   </tr>
                 )}
@@ -440,7 +477,7 @@ export const InvoiceDocumentView: React.FC<InvoiceDocumentViewProps> = ({
               <span className="text-2xl sm:text-3xl font-mono font-extrabold text-white tracking-tight">
                 {isUsdInvoice
                   ? formatInvoiceAmount(displayGrandTotalUsd, 'USD')
-                  : `¥${invoice.grandTotalJpy.toLocaleString()}`}
+                  : `¥${displayGrandTotalJpy.toLocaleString()}`}
               </span>
             </div>
             {/* Payment Due Date row */}

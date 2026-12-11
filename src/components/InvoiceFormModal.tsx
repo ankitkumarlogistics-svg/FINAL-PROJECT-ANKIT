@@ -152,6 +152,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   });
 
   const [items, setItems] = useState<InvoiceItem[]>([]);
+  const [exchangeRateInput, setExchangeRateInput] = useState<string>('155');
   const [actualCostItems, setActualCostItems] = useState<QuotationCostItem[]>([]);
   const [directActualCostJpy, setDirectActualCostJpy] = useState<number>(0);
   const [directActualCostUsd, setDirectActualCostUsd] = useState<number>(0);
@@ -264,12 +265,16 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       invoiceCurrency: 'JPY',
       subTotalJpy: subTotal,
       grandTotalJpy: grandTotal,
+      subTotalUsd: 0,
+      grandTotalUsd: 0,
     }));
   }, [isOpen, items, formData.exchangeRate, formData.discountJpy, formData.discountUsd]);
 
   const forceClose = useCallback(() => {
     setShowUnsavedPrompt(false);
     setIsDirty(false);
+    setExchangeRateInput('155');
+    setItems([]);
     onClose();
   }, [onClose]);
 
@@ -323,7 +328,12 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
     setIsBookingDropdownOpen(false);
     setIsDueDateManual(Boolean(initialData));
     if (initialData) {
-      setFormData(initialData);
+      const hasRate = Number(initialData.exchangeRate) > 0;
+      setFormData({
+        ...initialData,
+        invoiceCurrency: hasRate ? 'JPY' : 'USD',
+      });
+      setExchangeRateInput(hasRate ? String(initialData.exchangeRate) : '');
       setItems(initialData.items || []);
       const existingCostItems = initialData.actualCostItems || [];
       setActualCostItems(existingCostItems);
@@ -334,13 +344,14 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
         existingCostItems.length === 0 ? roundUsd(Math.max(0, initialData.actualShippingCostUsd || 0)) : 0
       );
     } else if (prefillFromBooking) {
-      applyBookingData(prefillFromBooking);
+      applyBookingData(prefillFromBooking, true);
       setActualCostItems([]);
       setDirectActualCostJpy(0);
       setDirectActualCostUsd(0);
     } else {
       const randomNum = Math.floor(100000 + Math.random() * 900000);
       const today = getLocalIsoDate();
+      setExchangeRateInput('155');
       setFormData({
         invoiceNo: `YTL-FI-${randomNum}`,
         date: today,
@@ -368,6 +379,8 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
         discountJpy: 0,
         remarks: '',
         grandTotalJpy: 0,
+        amountReceivedJpy: 0,
+        outstandingBalanceJpy: 0,
         subTotalUsd: 0,
         discountUsd: 0,
         grandTotalUsd: 0,
@@ -449,7 +462,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
   if (!isOpen) return null;
 
-  const applyBookingData = (booking: BookingConfirmation) => {
+  const applyBookingData = (booking: BookingConfirmation, forceReplaceItems = false) => {
     const randomNum = Math.floor(100000 + Math.random() * 900000);
     const today = getLocalIsoDate();
     setIsDueDateManual(false);
@@ -463,9 +476,13 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       (c) => c.name.toLowerCase() === booking.customerCompany.toLowerCase()
     );
 
+    const existingRate = Number(formData.exchangeRate);
+    const nextRate = forceReplaceItems ? 155.0 : existingRate > 0 ? existingRate : 155.0;
+    setExchangeRateInput(String(nextRate));
+
     setFormData((prev) => ({
       ...prev,
-      invoiceNo: prev.invoiceNo || `YTL-FI-${randomNum}`,
+      invoiceNo: forceReplaceItems ? `YTL-FI-${randomNum}` : prev.invoiceNo || `YTL-FI-${randomNum}`,
       date: today,
       paymentDueDate: addDaysToDate(today, 5),
       status: 'PENDING',
@@ -487,7 +504,15 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       blNo: booking.blNo || `BL-${booking.bookingNumber}`,
       shipmentMode: `${parsedCount} X ${parsedSize}`,
       freightTerm: (booking.freightTerm || '').includes('COLLECT') ? 'COLLECT' : 'PREPAID',
-      exchangeRate: 155.0,
+      exchangeRate: nextRate,
+      invoiceCurrency: 'JPY',
+      discountJpy: 0,
+      discountUsd: 0,
+      subTotalUsd: 0,
+      grandTotalUsd: 0,
+      amountReceivedJpy: 0,
+      amountReceivedUsd: 0,
+      outstandingBalanceUsd: 0,
       containerCount: parsedCount,
       containerSize: parsedSize,
       containerNumbers: parsedNumbers,
@@ -495,7 +520,13 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       remarks: `SHIPPER: ${booking.shipperCompany || 'AS ACTUAL'} · COMMODITY: ${booking.commodity}`,
     }));
 
-    if (items.length === 0) {
+    const hasOnlyBlankPlaceholder =
+      items.length === 0 ||
+      items.every(
+        (it) => !it.details?.trim() && !it.description?.trim() && !(Number(it.unitPrice) > 0)
+      );
+
+    if (forceReplaceItems || hasOnlyBlankPlaceholder) {
       setItems([
         {
           id: `item-${Date.now()}-1`,
@@ -505,7 +536,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
           unitPrice: 1800,
           quantity: parsedCount,
           taxRate: 0,
-          lineTotalJpy: 1800 * parsedCount * 155,
+          lineTotalJpy: Math.round(1800 * parsedCount * nextRate),
         },
         {
           id: `item-${Date.now()}-2`,
@@ -525,7 +556,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
           unitPrice: 35000,
           quantity: parsedCount,
           taxRate: 10,
-          lineTotalJpy: 35000 * parsedCount * 1.1,
+          lineTotalJpy: Math.round(35000 * parsedCount * 1.1),
         },
         {
           id: `item-${Date.now()}-4`,
@@ -535,7 +566,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
           unitPrice: 1500,
           quantity: parsedCount,
           taxRate: 10,
-          lineTotalJpy: 1500 * parsedCount * 1.1,
+          lineTotalJpy: Math.round(1500 * parsedCount * 1.1),
         },
       ]);
     }
@@ -707,7 +738,11 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const rawRate = Number(formData.exchangeRate) || 0;
+    const parsedInputRate = parseFloat(exchangeRateInput.trim());
+    const rawRate =
+      exchangeRateInput.trim() !== '' && Number.isFinite(parsedInputRate) && parsedInputRate > 0
+        ? parsedInputRate
+        : Number(formData.exchangeRate) || 0;
     const usdOnly = !(rawRate > 0);
     const now = new Date().toISOString();
 
@@ -1296,6 +1331,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       type="button"
                       onClick={() => {
                         setIsDirty(true);
+                        setExchangeRateInput('');
                         setFormData((prev) => ({
                           ...prev,
                           exchangeRate: 0,
@@ -1315,7 +1351,15 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       <button
                         key={r}
                         type="button"
-                        onClick={() => handleFieldChange('exchangeRate', r)}
+                        onClick={() => {
+                          setIsDirty(true);
+                          setExchangeRateInput(String(r));
+                          setFormData((prev) => ({
+                            ...prev,
+                            exchangeRate: r,
+                            invoiceCurrency: 'JPY',
+                          }));
+                        }}
                         className={`px-1.5 py-0.5 rounded border font-mono font-bold transition-colors ${
                           formData.exchangeRate === r
                             ? 'bg-sky-700 text-white border-sky-800 shadow-2xs'
@@ -1328,19 +1372,16 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   </div>
                 </div>
                 <input
-                  type="number"
-                  step="0.01"
-                  min="0"
+                  type="text"
+                  inputMode="decimal"
                   placeholder="Blank = USD Invoice"
-                  value={
-                    formData.exchangeRate && formData.exchangeRate > 0
-                      ? formData.exchangeRate
-                      : ''
-                  }
+                  value={exchangeRateInput}
                   onChange={(e) => {
                     const raw = e.target.value.trim();
+                    if (raw !== '' && !/^\d*\.?\d*$/.test(raw)) return;
+                    setIsDirty(true);
+                    setExchangeRateInput(raw);
                     if (raw === '') {
-                      setIsDirty(true);
                       setFormData((prev) => ({
                         ...prev,
                         exchangeRate: 0,
@@ -1348,11 +1389,31 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       }));
                     } else {
                       const num = parseFloat(raw);
-                      setIsDirty(true);
+                      if (!isNaN(num) && num > 0) {
+                        setFormData((prev) => ({
+                          ...prev,
+                          exchangeRate: num,
+                          invoiceCurrency: 'JPY',
+                        }));
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    const raw = exchangeRateInput.trim();
+                    const num = parseFloat(raw);
+                    if (raw === '' || isNaN(num) || num <= 0) {
+                      setExchangeRateInput('');
                       setFormData((prev) => ({
                         ...prev,
-                        exchangeRate: isNaN(num) || num <= 0 ? 0 : num,
-                        invoiceCurrency: isNaN(num) || num <= 0 ? 'USD' : 'JPY',
+                        exchangeRate: 0,
+                        invoiceCurrency: 'USD',
+                      }));
+                    } else {
+                      setExchangeRateInput(String(num));
+                      setFormData((prev) => ({
+                        ...prev,
+                        exchangeRate: num,
+                        invoiceCurrency: 'JPY',
                       }));
                     }
                   }}
@@ -1806,13 +1867,24 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
               </div>
             ) : (() => {
               const rate = formData.exchangeRate || 155;
-              const usdItems = items.filter((i) => i.currency === 'USD');
-              const jpyItems = items.filter((i) => i.currency !== 'USD');
-              const totalUsdOriginal = usdItems.reduce(
+              const fxItems = items.filter((i) => i.currency === 'USD' || i.currency === 'EURO');
+              const jpyItems = items.filter((i) => i.currency === 'JPY');
+              const totalUsdOriginal = fxItems.reduce(
                 (acc, i) => acc + i.unitPrice * (i.quantity || 1),
                 0
               );
-              const totalUsdInJpy = Math.round(totalUsdOriginal * rate);
+              const totalUsdInJpy = fxItems.reduce(
+                (acc, i) =>
+                  acc +
+                  calculateLineTotal(
+                    i.currency,
+                    i.unitPrice,
+                    i.quantity,
+                    i.taxRate,
+                    rate
+                  ),
+                0
+              );
 
               const jpySubtotalNet = jpyItems.reduce(
                 (acc, i) => acc + i.unitPrice * (i.quantity || 1),

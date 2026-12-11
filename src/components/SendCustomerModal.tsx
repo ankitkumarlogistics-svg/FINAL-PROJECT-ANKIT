@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { BookingConfirmation, FreightInvoice, Quotation, CompanyProfile } from '../types';
 import {
+  computeCustomerInvoiceFinance,
   formatInvoiceAmount,
   formatInvoiceCreatedDateTime,
   formatTermsListToText,
@@ -129,14 +130,14 @@ ${company.companyNameEn} (${company.companyNameJp})
 ${company.addressEn}`;
   } else if (documentType === 'invoice' && invoice) {
     const isUsd = isUsdOnlyInvoice(invoice);
+    const invFin = computeCustomerInvoiceFinance(invoice);
     const createdStr = formatInvoiceCreatedDateTime(invoice.createdAt);
     const rate = invoice.exchangeRate || 155;
     const usdTotal = invoice.items
       .filter((i) => i.currency === 'USD')
       .reduce((s, i) => s + i.unitPrice * (i.quantity || 1), 0);
     const usdConvertedJpy = Math.round(usdTotal * rate);
-    const totalPayableUsd =
-      typeof invoice.grandTotalUsd === 'number' ? invoice.grandTotalUsd : usdTotal;
+    const totalPayableUsd = invFin.totalUsd;
 
     body = `Dear ${invoice.customerName},
 
@@ -163,7 +164,7 @@ ${
               2
             )} JPY\n- Freight in JPY (Non-taxable): ¥${usdConvertedJpy.toLocaleString()} JPY\n`
           : ''
-      }- TOTAL AMOUNT PAYABLE: ¥${invoice.grandTotalJpy.toLocaleString()} JPY`
+      }- TOTAL AMOUNT PAYABLE: ¥${invFin.totalJpy.toLocaleString()} JPY`
 }
 - Payment Due Date: ${invoice.paymentDueDate || 'AS AGREED'}
 

@@ -103,6 +103,7 @@ import {
 import {
   computeOverallProfitLossSummary,
   computeCustomerInvoiceFinance,
+  computeInvoiceJpyTotalsFromItems,
   formatInvoiceAmount,
   isUsdOnlyInvoice,
   matchByShipmentKeys,
@@ -621,16 +622,52 @@ export default function App() {
   const handleSaveInvoice = (invoice: FreightInvoice) => {
     setCloudSaveError(null);
     const fin = computeCustomerInvoiceFinance(invoice);
+    const activeRate = Number(invoice.exchangeRate) || 0;
+    const normalizedItems = (invoice.items || []).map((item) => {
+      if (fin.isUsdInvoice || !(activeRate > 0)) return item;
+      const qty = !item.quantity || Number(item.quantity) <= 0 ? 1 : Number(item.quantity);
+      const withTax = Number(item.unitPrice || 0) * qty * (1 + (Number(item.taxRate) || 0) / 100);
+      const expectedJpy =
+        item.currency === 'USD' || item.currency === 'EURO'
+          ? Math.round(withTax * activeRate)
+          : Math.round(withTax);
+      const needsRepair =
+        !(Number(item.lineTotalJpy) > 0) && Number(item.unitPrice || 0) > 0;
+      return needsRepair ? { ...item, lineTotalJpy: expectedJpy } : item;
+    });
+    const jpyFallback = computeInvoiceJpyTotalsFromItems({
+      items: normalizedItems,
+      exchangeRate: activeRate,
+      discountJpy: invoice.discountJpy,
+    });
+    const resolvedSubTotalJpy = fin.isUsdInvoice
+      ? 0
+      : invoice.subTotalJpy > 0 || jpyFallback.subTotalJpy === 0
+      ? Math.round(invoice.subTotalJpy || 0)
+      : jpyFallback.subTotalJpy;
+    const resolvedGrandTotalJpy = fin.isUsdInvoice
+      ? 0
+      : invoice.grandTotalJpy > 0 || jpyFallback.grandTotalJpy === 0
+      ? Math.round(invoice.grandTotalJpy || 0)
+      : jpyFallback.grandTotalJpy;
+
     const normalized: FreightInvoice = {
       ...invoice,
+      items: normalizedItems,
       invoiceNo:
         (invoice.invoiceNo || '').trim() ||
         `YTL-FI-${Math.floor(100000 + Math.random() * 900000)}`,
       invoiceCurrency: fin.currency,
+      subTotalJpy: resolvedSubTotalJpy,
+      discountJpy: fin.isUsdInvoice ? 0 : Math.round(invoice.discountJpy || 0),
+      grandTotalJpy: resolvedGrandTotalJpy,
       amountReceivedJpy: fin.isUsdInvoice ? 0 : fin.receivedJpy,
       outstandingBalanceJpy: fin.isUsdInvoice ? 0 : fin.outstandingJpy,
-      amountReceivedUsd: fin.isUsdInvoice ? fin.receivedUsd : invoice.amountReceivedUsd,
-      outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : invoice.outstandingBalanceUsd,
+      subTotalUsd: fin.isUsdInvoice ? invoice.subTotalUsd : 0,
+      discountUsd: fin.isUsdInvoice ? invoice.discountUsd : 0,
+      grandTotalUsd: fin.isUsdInvoice ? fin.totalUsd : 0,
+      amountReceivedUsd: fin.isUsdInvoice ? fin.receivedUsd : 0,
+      outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : 0,
       status: fin.invoiceStatus,
       createdAt: invoice.createdAt || new Date().toISOString(),
     };
@@ -714,9 +751,9 @@ export default function App() {
       paymentDueDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10),
       status: 'PENDING',
       amountReceivedJpy: 0,
-      outstandingBalanceJpy: isUsd ? 0 : invoice.grandTotalJpy,
+      outstandingBalanceJpy: isUsd ? 0 : fin.totalJpy,
       amountReceivedUsd: 0,
-      outstandingBalanceUsd: isUsd ? fin.totalUsd : undefined,
+      outstandingBalanceUsd: isUsd ? fin.totalUsd : 0,
       paymentHistory: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -746,8 +783,8 @@ export default function App() {
             }
           : {
               ...inv,
-              amountReceivedJpy: markPaid ? inv.grandTotalJpy : 0,
-              outstandingBalanceJpy: markPaid ? 0 : inv.grandTotalJpy,
+              amountReceivedJpy: markPaid ? prevFin.totalJpy : 0,
+              outstandingBalanceJpy: markPaid ? 0 : prevFin.totalJpy,
               lastPaymentDate: markPaid ? new Date().toISOString().slice(0, 10) : inv.lastPaymentDate,
               status: (markPaid ? 'PAID' : 'PENDING') as InvoiceStatus,
               updatedAt: new Date().toISOString(),

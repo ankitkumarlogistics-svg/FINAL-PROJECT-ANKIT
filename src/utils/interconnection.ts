@@ -46,14 +46,36 @@ export function roundUsd(value: number): number {
 
 /**
  * Returns true when a Freight Invoice is configured in USD-only mode
- * (Exchange Rate left blank / <= 0, or explicitly marked invoiceCurrency === 'USD').
+ * (Exchange Rate left blank / <= 0). Whenever Exchange Rate > 0, the invoice
+ * converts to JPY just like standard Freight Invoices.
  */
 export function isUsdOnlyInvoice(
   inv?: Pick<FreightInvoice, 'invoiceCurrency' | 'exchangeRate'> | null
 ): boolean {
   if (!inv) return false;
-  if (inv.invoiceCurrency === 'USD') return true;
-  return !(Number(inv.exchangeRate) > 0);
+  const rate = Number(inv.exchangeRate);
+  if (Number.isFinite(rate) && rate > 0) return false;
+  return true;
+}
+
+export function computeInvoiceJpyTotalsFromItems(
+  inv: Pick<FreightInvoice, 'items' | 'exchangeRate' | 'discountJpy'>
+): { subTotalJpy: number; grandTotalJpy: number } {
+  const rate = Number(inv.exchangeRate) || 155;
+  const subTotalJpy = (inv.items || []).reduce((sum, item) => {
+    const qty = !item.quantity || Number(item.quantity) <= 0 ? 1 : Number(item.quantity);
+    const baseWithTax =
+      Number(item.unitPrice || 0) * qty * (1 + (Number(item.taxRate) || 0) / 100);
+    if (item.currency === 'USD' || item.currency === 'EURO') {
+      return sum + Math.round(baseWithTax * rate);
+    }
+    return sum + Math.round(baseWithTax);
+  }, 0);
+  const discount = Math.round(Number(inv.discountJpy) || 0);
+  return {
+    subTotalJpy,
+    grandTotalJpy: Math.max(0, subTotalJpy - discount),
+  };
 }
 
 export function formatInvoiceAmount(
@@ -273,7 +295,12 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
     };
   }
 
-  const totalJpy = Math.max(0, Math.round(inv.grandTotalJpy || 0));
+  const fallbackJpy = computeInvoiceJpyTotalsFromItems(inv);
+  const totalJpy =
+    typeof inv.grandTotalJpy === 'number' &&
+    (inv.grandTotalJpy > 0 || fallbackJpy.grandTotalJpy === 0)
+      ? Math.max(0, Math.round(inv.grandTotalJpy))
+      : fallbackJpy.grandTotalJpy;
   let receivedJpy =
     typeof inv.amountReceivedJpy === 'number'
       ? Math.max(0, Math.round(inv.amountReceivedJpy))
@@ -402,7 +429,12 @@ export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss
     };
   }
 
-  const sellingJpy = Math.max(0, Math.round(inv.grandTotalJpy || 0));
+  const fallbackJpy = computeInvoiceJpyTotalsFromItems(inv);
+  const sellingJpy =
+    typeof inv.grandTotalJpy === 'number' &&
+    (inv.grandTotalJpy > 0 || fallbackJpy.grandTotalJpy === 0)
+      ? Math.max(0, Math.round(inv.grandTotalJpy))
+      : fallbackJpy.grandTotalJpy;
   const itemsTotalJpy = costItems.reduce(
     (sum, item) => sum + Math.max(0, Math.round(item.lineCostJpy || 0)),
     0
