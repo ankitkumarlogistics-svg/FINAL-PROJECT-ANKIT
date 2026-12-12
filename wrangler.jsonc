@@ -1,8 +1,17 @@
 {
-  "name": "yokohama-logistics-manager",
-  "compatibility_date": "2026-12-11",
+  "name": "final-project-ankit",
+  "compatibility_date": "2026-12-12",
+  "build": {
+    "command": "npm run build"
+  },
+  "observability": {
+    "enabled": true
+  },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application"
-  }
+  },
+  "compatibility_flags": [
+    "nodejs_compat"
+  ]
 }
