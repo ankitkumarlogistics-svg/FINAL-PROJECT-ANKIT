@@ -68,6 +68,32 @@ service cloud.firestore {
         data.status in ['ACTIVE', 'INACTIVE', 'DISABLED'];
     }
 
+    function isValidCustomSi(data) {
+      return data is map &&
+        data.keys().hasAll(['id', 'bookingId', 'bookingNumber', 'docReceivedStatus']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.bookingId is string && data.bookingId.size() <= 128 &&
+        data.bookingNumber is string && data.bookingNumber.size() <= 100 &&
+        data.docReceivedStatus in ['PENDING', 'DONE'];
+    }
+
+    function isValidDrayage(data) {
+      return data is map &&
+        data.keys().hasAll(['id', 'drayageNo', 'status']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.drayageNo is string && data.drayageNo.size() <= 100 &&
+        data.status in ['SCHEDULED', 'DISPATCHED', 'IN_CY', 'COMPLETED', 'CANCELLED'];
+    }
+
+    function isValidSalary(data) {
+      return data is map &&
+        data.keys().hasAll(['id', 'salaryMonth', 'employeeName', 'status']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.salaryMonth is string && data.salaryMonth.size() <= 20 &&
+        data.employeeName is string && data.employeeName.size() <= 150 &&
+        data.status in ['PENDING', 'PAID'];
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;
@@ -193,6 +219,27 @@ service cloud.firestore {
       allow get, list: if true;
       allow create, update: if isValidId(userId) && isValidUser(incoming());
       allow delete: if isValidId(userId);
+    }
+
+    // Custom & SI Module
+    match /customSiRecords/{recordId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(recordId) && isValidCustomSi(incoming());
+      allow delete: if isValidId(recordId);
+    }
+
+    // Drayage Module
+    match /drayages/{drayageId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(drayageId) && isValidDrayage(incoming());
+      allow delete: if isValidId(drayageId);
+    }
+
+    // Salary Module
+    match /salaries/{salaryId} {
+      allow get, list: if true;
+      allow create, update: if isValidId(salaryId) && isValidSalary(incoming());
+      allow delete: if isValidId(salaryId);
     }
   }
 }

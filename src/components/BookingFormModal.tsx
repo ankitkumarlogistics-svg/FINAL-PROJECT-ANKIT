@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   BookingConfirmation,
   BookingStatus,
-  CurrencyValueType,
+  CustomByOption,
   Customer,
   Shipper,
   Consignee,
@@ -10,13 +10,14 @@ import {
   MasterData,
 } from '../types';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
-import { X, Sparkles, Building2, Ship, Calendar, PlusCircle, Check, ChevronDown, FileText } from 'lucide-react';
+import { X, Sparkles, Building2, Ship, Package, ShieldCheck, AlertCircle } from 'lucide-react';
 
 interface BookingFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (booking: BookingConfirmation) => void;
   initialData?: BookingConfirmation | null;
+  existingBookings?: BookingConfirmation[];
   customers?: Customer[];
   shippers?: Shipper[];
   consignees?: Consignee[];
@@ -24,13 +25,12 @@ interface BookingFormModalProps {
   masters?: MasterData;
 }
 
-const INCOTERMS = ['FOB', 'CIF', 'CFR', 'EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'];
-
 export const BookingFormModal: React.FC<BookingFormModalProps> = ({
   isOpen,
   onClose,
   onSave,
   initialData,
+  existingBookings = [],
   customers = [],
   shippers = [],
   consignees = [],
@@ -42,6 +42,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
     shipmentNo: '',
     blNo: '',
     status: 'CONFIRMED',
+    customBy: undefined,
     date: new Date().toISOString().slice(0, 10),
     customerCompany: '',
     forwarderCompany: '',
@@ -87,15 +88,48 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
   const [showFullPartyDetails, setShowFullPartyDetails] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [showUnsavedPrompt, setShowUnsavedPrompt] = useState(false);
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const formBodyRef = useRef<HTMLDivElement | null>(null);
+
+  const sortedCustomerNames = useMemo(() => {
+    const names = Array.from(
+      new Set(customers.map((c) => (c.name || '').trim()).filter(Boolean))
+    );
+    return names.sort((a, b) => a.localeCompare(b));
+  }, [customers]);
+
+  const polOptions = useMemo(
+    () => Array.from(new Set((masters?.portNames || []).map((v) => v.trim()).filter(Boolean))),
+    [masters?.portNames]
+  );
+
+  const podOptions = useMemo(
+    () => Array.from(new Set((masters?.destinations || []).map((v) => v.trim()).filter(Boolean))),
+    [masters?.destinations]
+  );
+
+  const fpodOptions = useMemo(
+    () =>
+      Array.from(new Set((masters?.finalDestinations || []).map((v) => v.trim()).filter(Boolean))),
+    [masters?.finalDestinations]
+  );
+
+  const carrierOptions = useMemo(
+    () =>
+      Array.from(new Set((masters?.shippingCompanies || []).map((v) => v.trim()).filter(Boolean))),
+    [masters?.shippingCompanies]
+  );
 
   useEffect(() => {
     if (!isOpen) {
       setIsDirty(false);
       setShowUnsavedPrompt(false);
+      setValidationErrors({});
       return;
     }
     setIsDirty(false);
     setShowUnsavedPrompt(false);
+    setValidationErrors({});
     if (initialData) {
       setFormData(initialData);
       setShowAlsoNotify(!!initialData.alsoNotifyParty || !!initialData.hasAlsoNotify);
@@ -107,6 +141,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
         shipmentNo: `SHP-${new Date().getFullYear()}-${String(randomNum).slice(0, 4)}`,
         blNo: '',
         status: 'CONFIRMED',
+        customBy: undefined,
         date: new Date().toISOString().slice(0, 10),
         customerCompany: '',
         forwarderCompany: '',
@@ -183,6 +218,12 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
 
   const handleChange = (field: keyof BookingConfirmation, value: any) => {
     setIsDirty(true);
+    setValidationErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -246,23 +287,107 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const fallbackBookingNo =
-      formData.bookingNumber || `TYO${Math.floor(100000 + Math.random() * 900000)}`;
-    const fallbackCustomer = formData.customerCompany || 'General Customer';
+
+    const errors: Record<string, string> = {};
+    const cleanBookingNo = (formData.bookingNumber || '').trim().toUpperCase();
+    const cleanShipmentNo = (formData.shipmentNo || '').trim().toUpperCase();
+    const cleanBlNo = (formData.blNo || '').trim().toUpperCase();
+    const cleanContainers = (formData.containerNumbers || '').trim().toUpperCase();
+    const cleanHsCode = (formData.hsCode || '').trim().toUpperCase();
+    const cleanCustomer = (formData.customerCompany || '').trim();
+    const cleanCarrier = (formData.shippingCompany || '').trim();
+    const cleanPol = (formData.pol || '').trim();
+    const cleanPod = (formData.pod || '').trim();
+    const cleanCyCutOpen = (formData.cyCutOpen || formData.cyOpenDate || '').trim();
+    const cleanDocCyCut = (formData.docCyCut || '').trim();
+    const cleanCyCutDate = (formData.cyCutDate || '').trim();
+    const cleanEtd = (formData.etd || '').trim();
+    const cleanEta = (formData.eta || '').trim();
+
+    if (!cleanBookingNo) {
+      errors.bookingNumber = 'Booking Number is required.';
+    } else {
+      const duplicate = existingBookings.find(
+        (b) =>
+          b.id !== initialData?.id &&
+          (b.bookingNumber || '').trim().toUpperCase() === cleanBookingNo
+      );
+      if (duplicate) {
+        errors.bookingNumber = `Booking # "${cleanBookingNo}" already exists (${duplicate.customerCompany}).`;
+      }
+    }
+
+    if (!cleanCustomer) {
+      errors.customerCompany = 'Please select a Customer from the Customers list.';
+    }
+    if (formData.customBy !== 'CUSTOMER' && formData.customBy !== 'YOKOHAMA_TRADING') {
+      errors.customBy = 'Please select either Customer or Yokohama Trading.';
+    }
+    if (!cleanCarrier) {
+      errors.shippingCompany = 'Please select a Shipping Line from Master Data.';
+    }
+    if (!cleanPol) {
+      errors.pol = 'Please select Port of Loading (POL) from Master Data.';
+    }
+    if (!cleanPod) {
+      errors.pod = 'Please select Port of Discharge (POD) from Master Data.';
+    }
+    if (!cleanCyCutDate) {
+      errors.cyCutDate = 'CY Cut Off Date is required for scheduling & 1-day custom alerts.';
+    }
+    if (!cleanEtd) {
+      errors.etd = 'ETD (Estimated Departure Date) is required.';
+    }
+
+    if (cleanCyCutOpen && cleanCyCutDate && cleanCyCutDate < cleanCyCutOpen) {
+      errors.cyCutDate = 'CY Cut Off Date cannot be earlier than CY Cut Open Date.';
+    }
+    if (cleanDocCyCut && cleanCyCutDate && cleanDocCyCut > cleanCyCutDate) {
+      errors.docCyCut = 'DOC CY Cut Date cannot be after CY Cut Off Date.';
+    }
+    if (cleanCyCutDate && cleanEtd && cleanEtd < cleanCyCutDate) {
+      errors.etd = 'ETD cannot be earlier than CY Cut Off Date.';
+    }
+    if (cleanEtd && cleanEta && cleanEta < cleanEtd) {
+      errors.eta = 'ETA cannot be earlier than ETD.';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setValidationErrors(errors);
+      if (formBodyRef.current) {
+        formBodyRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    setValidationErrors({});
+    const containerCount = Math.max(1, Number(formData.containerCount) || 1);
+    const containerSize = formData.containerSize || "40' HC";
 
     const now = new Date().toISOString();
     const finalRecord: BookingConfirmation = {
       ...(formData as BookingConfirmation),
       id: initialData?.id || `bkg-${Date.now()}`,
-      bookingNumber: fallbackBookingNo,
-      customerCompany: fallbackCustomer,
-      cyCutOpen: formData.cyCutOpen || formData.cyOpenDate || '',
-      docCyCut: formData.docCyCut || '',
-      cyOpenDate: formData.cyCutOpen || formData.cyOpenDate || '',
-      por: formData.por || '',
-      pol: formData.pol || '',
-      fpod: formData.fpod || '',
-      pod: formData.pod || '',
+      bookingNumber: cleanBookingNo,
+      shipmentNo: cleanShipmentNo,
+      blNo: cleanBlNo,
+      containerCount,
+      containerSize,
+      cargoVolumeSize: (formData.cargoVolumeSize || '').trim() || `${containerCount} X ${containerSize}`,
+      containerNumbers: cleanContainers,
+      hsCode: cleanHsCode,
+      customerCompany: cleanCustomer,
+      shippingCompany: cleanCarrier,
+      cyCutOpen: cleanCyCutOpen,
+      docCyCut: cleanDocCyCut,
+      cyOpenDate: cleanCyCutOpen,
+      cyCutDate: cleanCyCutDate,
+      etd: cleanEtd,
+      eta: cleanEta,
+      por: (formData.por || '').trim(),
+      pol: cleanPol,
+      fpod: (formData.fpod || '').trim(),
+      pod: cleanPod,
       blType: formData.blType || 'ORIGINAL',
       freightTerm: formData.freightTerm || 'PREPAID',
       blIssuePlace: formData.blIssuePlace || 'TOKYO, JAPAN',
@@ -292,10 +417,10 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
           <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0">
             <div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                {initialData ? 'Edit Shipping & Booking Confirmation' : 'New Shipping / Booking Order (Module 2)'}
+                {initialData ? 'Edit Booking Confirmation' : 'Create New Booking Confirmation'}
               </h3>
               <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                Enter Shipper, Consignee, Notify, Commercial Value, FPOD/POD, and Schedule
+                Configure customs clearance responsibility, logistics parties, routing, and cut-off schedule
               </p>
             </div>
             <button
@@ -309,14 +434,28 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
           </div>
 
           {/* Form Body */}
-          <form onSubmit={handleSubmit} onChange={() => setIsDirty(true)} className="flex flex-col flex-1 overflow-hidden">
-          <div className="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1 text-xs">
+          <form onSubmit={handleSubmit} noValidate onChange={() => setIsDirty(true)} className="flex flex-col flex-1 overflow-hidden">
+          <div ref={formBodyRef} className="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1 text-xs">
+            {Object.keys(validationErrors).length > 0 && (
+              <div className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-rose-900 space-y-1">
+                <div className="font-bold text-xs flex items-center gap-1.5 text-rose-800">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>Please correct the highlighted entries before saving:</span>
+                </div>
+                <ul className="list-disc pl-5 text-[11px] space-y-0.5 text-rose-800">
+                  {Object.values(validationErrors).map((msg, idx) => (
+                    <li key={idx}>{msg}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* Top row: Booking No, Date, Status */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
               <div>
                 <div className="flex items-center justify-between">
                   <label className="block font-bold text-slate-700 uppercase mb-1">
-                    Booking No
+                    Booking No *
                   </label>
                   <button
                     type="button"
@@ -331,8 +470,17 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   value={formData.bookingNumber || ''}
                   onChange={(e) => handleChange('bookingNumber', e.target.value.toUpperCase())}
                   placeholder="e.g. TYO0799646"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-bold"
+                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-mono font-bold ${
+                    validationErrors.bookingNumber
+                      ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
+                      : 'border-slate-300 focus:ring-sky-500'
+                  }`}
                 />
+                {validationErrors.bookingNumber && (
+                  <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                    {validationErrors.bookingNumber}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -343,7 +491,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   type="date"
                   value={formData.date || ''}
                   onChange={(e) => handleChange('date', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono tabular-nums"
                 />
               </div>
 
@@ -368,7 +516,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
               <div>
                 <label className="block font-bold text-slate-700 uppercase mb-1">
-                  Shipment No (Linked across Quotation, Invoice &amp; SL Pay)
+                  Shipment No (Linked Reference)
                 </label>
                 <input
                   type="text"
@@ -393,32 +541,88 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
               </div>
             </div>
 
-            {/* Customer Entity */}
-            <div className="border-t border-slate-200 pt-4">
-              <label className="block font-bold text-slate-700 uppercase mb-1">
-                Customer Name / Account
-              </label>
-              <input
-                type="text"
-                
-                list="bkg-customer-list"
-                value={formData.customerCompany || ''}
-                onChange={(e) => handleChange('customerCompany', e.target.value)}
-                placeholder="Select or enter customer"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
-              />
-              <datalist id="bkg-customer-list">
-                {customers.map((c) => (
-                  <option key={c.id} value={c.name} />
-                ))}
-              </datalist>
+            {/* Customer Entity & Mandatory Custom By Selector */}
+            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block font-bold text-slate-700 uppercase mb-1">
+                  Customer Name / Account *
+                </label>
+                <select
+                  value={formData.customerCompany || ''}
+                  onChange={(e) => handleChange('customerCompany', e.target.value)}
+                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                    validationErrors.customerCompany
+                      ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
+                      : 'border-slate-300 focus:ring-sky-500 text-slate-900'
+                  }`}
+                >
+                  <option value="">-- Select Customer Account * --</option>
+                  {sortedCustomerNames.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                  {formData.customerCompany &&
+                    !sortedCustomerNames.some(
+                      (n) => n.toLowerCase() === (formData.customerCompany || '').trim().toLowerCase()
+                    ) && (
+                      <option value={formData.customerCompany}>
+                        {formData.customerCompany} (Existing)
+                      </option>
+                    )}
+                </select>
+                {validationErrors.customerCompany ? (
+                  <p className="mt-1 text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    {validationErrors.customerCompany}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Fetched strictly from Customers list to prevent spelling errors.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 uppercase mb-1 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-sky-700" />
+                  <span>Custom By (Mandatory) *</span>
+                </label>
+                <select
+                  value={formData.customBy || ''}
+                  onChange={(e) => {
+                    const val = e.target.value as CustomByOption | '';
+                    handleChange('customBy', val || undefined);
+                  }}
+                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                    validationErrors.customBy
+                      ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
+                      : 'border-slate-300 focus:ring-sky-500 text-slate-900'
+                  }`}
+                >
+                  <option value="">Select Option (Mandatory)</option>
+                  <option value="CUSTOMER">Customer</option>
+                  <option value="YOKOHAMA_TRADING">Yokohama Trading</option>
+                </select>
+                {validationErrors.customBy && (
+                  <p className="mt-1 text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    {validationErrors.customBy}
+                  </p>
+                )}
+                {formData.customBy === 'YOKOHAMA_TRADING' && !validationErrors.customBy && (
+                  <p className="mt-1 text-[11px] font-medium text-sky-700">
+                    Automatically synced to Custom &amp; SI with 1-day CY Cut alert monitoring.
+                  </p>
+                )}
+              </div>
             </div>
 
-            {/* Module 2: Shipper & Consignee */}
+            {/* Shipper & Consignee */}
             <div className="border-t border-slate-200 pt-4 space-y-4">
               <h4 className="font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                 <Building2 className="w-4 h-4 text-sky-600" />
-                <span>Module 2: Shipper & Consignee</span>
+                <span>Logistics Parties (Shipper, Consignee &amp; Notify)</span>
               </h4>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -507,7 +711,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       Include Full Shipper, Consignee &amp; Notify Details on Customer Confirmation
                     </span>
                   </label>
-                  <span className="text-[10px] text-sky-700 bg-sky-100 font-semibold px-2 py-0.5 rounded-full">
+                  <span className="text-[10px] text-sky-700 bg-sky-100 font-semibold px-2 py-0.5 rounded-md">
                     Customer Copy
                   </span>
                 </div>
@@ -655,100 +859,123 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
               </div>
             </div>
 
-            {/* Ports & Routing: POR, POL, POD, FPOD */}
+            {/* Ports & Routing: POR, POL, POD, FPOD (Strict Master Data Dropdowns) */}
             <div className="border-t border-slate-200 pt-4 space-y-4">
-              <h4 className="font-bold uppercase tracking-wider text-slate-600">
-                Ports &amp; Routing (Manual Entries)
-              </h4>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-bold uppercase tracking-wider text-slate-600">
+                  Ports &amp; Routing (Master Data Dropdowns)
+                </h4>
+                <span className="text-[11px] text-slate-500">
+                  Managed in Master Data Management to prevent entry typos
+                </span>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
                     POR (Port of Receipt)
                   </label>
-                  <input
-                    type="text"
-                    list="bkg-por-list"
+                  <select
                     value={formData.por || ''}
                     onChange={(e) => handleChange('por', e.target.value)}
-                    placeholder="e.g. YOKOHAMA, TOKYO"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
-                  />
-                  <datalist id="bkg-por-list">
-                    <option value="YOKOHAMA" />
-                    <option value="TOKYO" />
-                    <option value="NAGOYA" />
-                    <option value="OSAKA" />
-                    <option value="KOBE" />
-                    <option value="MOJI" />
-                    <option value="HAKATA" />
-                  </datalist>
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
+                  >
+                    <option value="">-- Select POR (Optional) --</option>
+                    {polOptions.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                    {formData.por && !polOptions.includes(formData.por) && (
+                      <option value={formData.por}>{formData.por} (Existing)</option>
+                    )}
+                  </select>
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
-                    POL (Port of Loading)
+                    POL (Port of Loading) *
                   </label>
-                  <input
-                    type="text"
-                    list="bkg-pol-list"
+                  <select
                     value={formData.pol || ''}
                     onChange={(e) => handleChange('pol', e.target.value)}
-                    placeholder="e.g. YOKOHAMA, TOKYO"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
-                  />
-                  <datalist id="bkg-pol-list">
-                    <option value="YOKOHAMA" />
-                    <option value="TOKYO" />
-                    <option value="NAGOYA" />
-                    <option value="OSAKA" />
-                    <option value="KOBE" />
-                    <option value="MOJI" />
-                    <option value="HAKATA" />
-                  </datalist>
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                      validationErrors.pol
+                        ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
+                        : 'border-slate-300 focus:ring-sky-500 text-slate-900'
+                    }`}
+                  >
+                    <option value="">-- Select POL * --</option>
+                    {polOptions.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                    {formData.pol && !polOptions.includes(formData.pol) && (
+                      <option value={formData.pol}>{formData.pol} (Existing)</option>
+                    )}
+                  </select>
+                  {validationErrors.pol && (
+                    <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                      {validationErrors.pol}
+                    </p>
+                  )}
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
-                    POD (Port of Discharge)
+                    POD (Port of Discharge) *
                   </label>
-                  <input
-                    type="text"
-                    list="bkg-pod-list"
+                  <select
                     value={formData.pod || ''}
                     onChange={(e) => handleChange('pod', e.target.value)}
-                    placeholder="e.g. DUBLIN, MOMBASA"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
-                  />
-                  <datalist id="bkg-pod-list">
-                    {masters?.destinations.map((d) => (
-                      <option key={d} value={d} />
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                      validationErrors.pod
+                        ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
+                        : 'border-slate-300 focus:ring-sky-500 text-slate-900'
+                    }`}
+                  >
+                    <option value="">-- Select POD * --</option>
+                    {podOptions.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
                     ))}
-                  </datalist>
+                    {formData.pod && !podOptions.includes(formData.pod) && (
+                      <option value={formData.pod}>{formData.pod} (Existing)</option>
+                    )}
+                  </select>
+                  {validationErrors.pod && (
+                    <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                      {validationErrors.pod}
+                    </p>
+                  )}
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
                     FPOD (Final Port)
                   </label>
-                  <input
-                    type="text"
-                    list="bkg-fpod-list"
+                  <select
                     value={formData.fpod || ''}
                     onChange={(e) => handleChange('fpod', e.target.value)}
-                    placeholder="e.g. DUBLIN (IE), NAIROBI"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
-                  />
-                  <datalist id="bkg-fpod-list">
-                    {masters?.finalDestinations.map((f) => (
-                      <option key={f} value={f} />
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
+                  >
+                    <option value="">-- Select FPOD (Optional) --</option>
+                    {fpodOptions.map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
                     ))}
-                  </datalist>
+                    {formData.fpod && !fpodOptions.includes(formData.fpod) && (
+                      <option value={formData.fpod}>{formData.fpod} (Existing)</option>
+                    )}
+                  </select>
                 </div>
               </div>
             </div>
 
-            {/* Schedule & Vessel Details: BOOKING NO, VESSEL VOY CUT OFF ,ETD ,ETA, CY CUT OPEN, DOC CY CUT */}
+            {/* Schedule & Vessel Details */}
             <div className="border-t border-slate-200 pt-4 space-y-4">
               <h4 className="font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                 <Ship className="w-4 h-4 text-sky-600" />
@@ -758,21 +985,34 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
-                    Shipping Company
+                    Shipping Line *
                   </label>
-                  <input
-                    type="text"
-                    list="bkg-carrier-list"
+                  <select
                     value={formData.shippingCompany || ''}
                     onChange={(e) => handleChange('shippingCompany', e.target.value)}
-                    placeholder="Carrier line"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
-                  />
-                  <datalist id="bkg-carrier-list">
-                    {masters?.shippingCompanies.map((c) => (
-                      <option key={c} value={c} />
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                      validationErrors.shippingCompany
+                        ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
+                        : 'border-slate-300 focus:ring-sky-500 text-slate-900'
+                    }`}
+                  >
+                    <option value="">-- Select Shipping Line * --</option>
+                    {carrierOptions.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
                     ))}
-                  </datalist>
+                    {formData.shippingCompany && !carrierOptions.includes(formData.shippingCompany) && (
+                      <option value={formData.shippingCompany}>
+                        {formData.shippingCompany} (Existing)
+                      </option>
+                    )}
+                  </select>
+                  {validationErrors.shippingCompany && (
+                    <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                      {validationErrors.shippingCompany}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -815,7 +1055,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       handleChange('cyCutOpen', e.target.value);
                       handleChange('cyOpenDate', e.target.value);
                     }}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white font-mono tabular-nums"
                   />
                 </div>
 
@@ -827,20 +1067,38 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     type="date"
                     value={formData.docCyCut || ''}
                     onChange={(e) => handleChange('docCyCut', e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 bg-white font-mono tabular-nums ${
+                      validationErrors.docCyCut
+                        ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
+                        : 'border-slate-300 focus:ring-sky-500'
+                    }`}
                   />
+                  {validationErrors.docCyCut && (
+                    <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                      {validationErrors.docCyCut}
+                    </p>
+                  )}
                 </div>
 
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1 text-rose-700">
-                    CY CUT OFF (Cut Date)
+                    CY CUT OFF (Cut Date) *
                   </label>
                   <input
                     type="date"
                     value={formData.cyCutDate || ''}
                     onChange={(e) => handleChange('cyCutDate', e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 bg-white font-mono tabular-nums ${
+                      validationErrors.cyCutDate
+                        ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
+                        : 'border-slate-300 focus:ring-sky-500'
+                    }`}
                   />
+                  {validationErrors.cyCutDate && (
+                    <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                      {validationErrors.cyCutDate}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -848,14 +1106,23 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
-                    ETD (Estimated Departure)
+                    ETD (Estimated Departure) *
                   </label>
                   <input
                     type="date"
                     value={formData.etd || ''}
                     onChange={(e) => handleChange('etd', e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-mono tabular-nums ${
+                      validationErrors.etd
+                        ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
+                        : 'border-slate-300 focus:ring-sky-500'
+                    }`}
                   />
+                  {validationErrors.etd && (
+                    <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                      {validationErrors.etd}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -866,8 +1133,17 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     type="date"
                     value={formData.eta || ''}
                     onChange={(e) => handleChange('eta', e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-mono tabular-nums ${
+                      validationErrors.eta
+                        ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
+                        : 'border-slate-300 focus:ring-sky-500'
+                    }`}
                   />
+                  {validationErrors.eta && (
+                    <p className="mt-1 text-[11px] font-semibold text-rose-600">
+                      {validationErrors.eta}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -875,7 +1151,8 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
               <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3.5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-bold uppercase tracking-wider text-sky-900 flex items-center gap-1.5">
-                    <span>📦 Container Details & Quantity</span>
+                    <Package className="w-4 h-4 text-sky-700" />
+                    <span>Container Details &amp; Quantity</span>
                   </label>
                   <div className="flex items-center gap-1">
                     <span className="text-[11px] text-slate-500 font-semibold mr-1">Quick Select:</span>

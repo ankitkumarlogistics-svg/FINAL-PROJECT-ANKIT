@@ -16,6 +16,9 @@ import {
   Quotation,
   ShipmentCosting,
   ShippingLinePayment,
+  CustomSiRecord,
+  DrayageRecord,
+  SalaryRecord,
 } from '../types';
 import { DEFAULT_QUOTATION_TERMS, formatTermsListToText } from './interconnection';
 
@@ -284,6 +287,7 @@ export const INITIAL_BOOKINGS: BookingConfirmation[] = [
     blNo: 'CMA-NGO-788912',
     date: '2026-10-14',
     status: 'CONFIRMED',
+    customBy: 'CUSTOMER',
     customerCompany: 'HBI CO., LTD',
     forwarderCompany: 'YOKOHAMA TRADING & LOGISTICS',
     shipperCompany: 'CARCADE INTERNATIONAL LTD.',
@@ -323,6 +327,7 @@ export const INITIAL_BOOKINGS: BookingConfirmation[] = [
     blNo: '120610087601',
     date: '2026-08-25',
     status: 'SHIPPED',
+    customBy: 'CUSTOMER',
     customerCompany: 'HBI CO., LTD',
     forwarderCompany: 'YOKOHAMA TRADING & LOGISTICS',
     shipperCompany: 'CARCADE INTERNATIONAL LTD.',
@@ -361,7 +366,8 @@ export const INITIAL_BOOKINGS: BookingConfirmation[] = [
     shipmentNo: 'SHP-2026-0115',
     blNo: 'ONEY-YOK-992104',
     date: '2026-10-18',
-    status: 'DRAFT',
+    status: 'CONFIRMED',
+    customBy: 'YOKOHAMA_TRADING',
     customerCompany: 'AL-ZAHRA AUTO TRADING LLC',
     forwarderCompany: 'YOKOHAMA TRADING & LOGISTICS',
     shipperCompany: 'YOKOHAMA TRADING & LOGISTICS CO., LTD.',
@@ -646,6 +652,35 @@ export const INITIAL_INVOICES: FreightInvoice[] = [
     linkedBookingId: 'bkg-2',
     linkedQuotationId: 'quo-2',
     quotationNo: 'QT-2026-0088',
+    actualCostItems: [
+      {
+        id: 'aci-101',
+        category: 'Ocean Freight (Shipping Line)',
+        description: 'TS Lines Ocean Freight Buy Rate',
+        supplierName: 'TS LINES',
+        currency: 'USD',
+        exchangeRate: 162.22,
+        unitCost: 1580,
+        quantity: 1,
+        taxRate: 0,
+        lineCostJpy: 256308,
+      },
+      {
+        id: 'aci-102',
+        category: 'Doc / B/L Fee',
+        description: 'TS Lines B/L & Seal Cost',
+        supplierName: 'TS LINES',
+        currency: 'JPY',
+        unitCost: 7500,
+        quantity: 1,
+        taxRate: 0,
+        lineCostJpy: 7500,
+      },
+    ],
+    actualShippingCostJpy: 263808,
+    netProfitLossJpy: 41955,
+    profitMarginPct: 13.7,
+    actualCostUpdatedAt: '2026-09-20T04:00:00Z',
     createdAt: '2026-08-31T05:00:00Z',
     updatedAt: '2026-09-20T04:00:00Z',
   },
@@ -722,6 +757,46 @@ export const INITIAL_INVOICES: FreightInvoice[] = [
     linkedBookingId: 'bkg-1',
     linkedQuotationId: 'quo-1',
     quotationNo: 'QT-2026-0101',
+    actualCostItems: [
+      {
+        id: 'aci-201',
+        category: 'Ocean Freight (Shipping Line)',
+        description: 'CMA-CGM Ocean Freight Buy Rate',
+        supplierName: 'CMA-CGM',
+        currency: 'USD',
+        exchangeRate: 153.5,
+        unitCost: 2100,
+        quantity: 1,
+        taxRate: 0,
+        lineCostJpy: 322350,
+      },
+      {
+        id: 'aci-202',
+        category: 'THC / Terminal Handling',
+        description: 'Nagoya Port THC & Seal Cost',
+        supplierName: 'CMA-CGM',
+        currency: 'JPY',
+        unitCost: 31000,
+        quantity: 1,
+        taxRate: 10,
+        lineCostJpy: 34100,
+      },
+      {
+        id: 'aci-203',
+        category: 'Custom Clearance / Doc Fee',
+        description: 'Export B/L & ACL Filing Cost',
+        supplierName: 'Port Broker',
+        currency: 'JPY',
+        unitCost: 5000,
+        quantity: 1,
+        taxRate: 10,
+        lineCostJpy: 5500,
+      },
+    ],
+    actualShippingCostJpy: 361950,
+    netProfitLossJpy: 59885,
+    profitMarginPct: 14.2,
+    actualCostUpdatedAt: '2026-11-01T09:00:00Z',
     createdAt: '2026-10-15T09:00:00Z',
     updatedAt: '2026-11-01T09:00:00Z',
   },
@@ -1657,6 +1732,114 @@ export const INITIAL_KYC_RECORDS: KycRecord[] = [
   },
 ];
 
+// Initial Custom & SI records (for Bookings where Custom By = YOKOHAMA_TRADING)
+export const INITIAL_CUSTOM_SI_RECORDS: CustomSiRecord[] = [
+  {
+    id: 'csi-bkg-3',
+    bookingId: 'bkg-3',
+    bookingNumber: 'ONE-YOK-99210',
+    docReceivedStatus: 'PENDING',
+    customStatus: 'IN REVIEW',
+    blStatus: 'DRAFT S/I PENDING',
+    googleDriveLink: '',
+    remarks: 'Waiting for customer export certificate PDF & EC scan.',
+    createdAt: '2026-10-18T10:15:00Z',
+    updatedAt: '2026-10-18T10:15:00Z',
+  },
+];
+
+// Initial Drayage records
+export const INITIAL_DRAYAGES: DrayageRecord[] = [
+  {
+    id: 'drg-1',
+    drayageNo: 'DRG-2026-001',
+    date: '2026-10-19',
+    linkedBookingId: 'bkg-1',
+    bookingNo: 'TYO0799646',
+    customerCompany: 'HBI CO., LTD',
+    truckingCompany: 'CHUBU MEITETSU AUTO HAULERS',
+    containerNo: 'CMAU4489120',
+    containerSize: "40' HC",
+    pickupLocation: 'Nagoya Tobishima Yard A-1',
+    deliveryLocation: 'Nagoya Port Tobishima CY',
+    pickupDate: '2026-10-19',
+    deliveryDate: '2026-10-19',
+    cyCutDate: '2026-10-20',
+    drayageCostJpy: 42000,
+    sellingRateJpy: 55000,
+    status: 'COMPLETED',
+    driverContact: 'Daiki Kato / 090-8833-1100',
+    remarks: 'Gate-in completed before CY cut-off.',
+    createdAt: '2026-10-18T08:00:00Z',
+    updatedAt: '2026-10-19T16:30:00Z',
+  },
+  {
+    id: 'drg-2',
+    drayageNo: 'DRG-2026-002',
+    date: '2026-10-26',
+    linkedBookingId: 'bkg-3',
+    bookingNo: 'ONE-YOK-99210',
+    customerCompany: 'AL-ZAHRA AUTO TRADING LLC',
+    truckingCompany: 'KANTO YARD LOGISTICS & CARRIERS',
+    containerNo: 'ONEU8821045',
+    containerSize: "40' HC",
+    pickupLocation: 'Bando Yard (Ibaraki)',
+    deliveryLocation: 'Yokohama Daikoku Pier CY',
+    pickupDate: '2026-10-27',
+    deliveryDate: '2026-10-27',
+    cyCutDate: '2026-10-28',
+    drayageCostJpy: 58000,
+    sellingRateJpy: 72000,
+    status: 'SCHEDULED',
+    driverContact: 'Hiroshi Suzuki / 080-7711-2299',
+    remarks: 'Vanning completed at Bando yard; morning chassis pull scheduled.',
+    createdAt: '2026-10-24T09:00:00Z',
+    updatedAt: '2026-10-24T09:00:00Z',
+  },
+];
+
+// Initial Salary records
+export const INITIAL_SALARIES: SalaryRecord[] = [
+  {
+    id: 'sal-1',
+    salaryMonth: '2026-10',
+    employeeName: 'Kenji Sato',
+    employeeCode: 'EMP-001',
+    department: 'Export Operations',
+    designation: 'Senior Documentation Coordinator',
+    basicSalaryJpy: 320000,
+    allowancesJpy: 25000,
+    overtimeJpy: 18500,
+    deductionsJpy: 48200,
+    netSalaryJpy: 315300,
+    paymentMethod: 'Bank Transfer (SMBC)',
+    paymentDate: '2026-10-25',
+    status: 'PAID',
+    remarks: 'October payroll settled on schedule.',
+    createdAt: '2026-10-25T09:00:00Z',
+    updatedAt: '2026-10-25T09:00:00Z',
+  },
+  {
+    id: 'sal-2',
+    salaryMonth: '2026-10',
+    employeeName: 'Yuki Tanaka',
+    employeeCode: 'EMP-002',
+    department: 'Customs & SI',
+    designation: 'Customs & B/L Officer',
+    basicSalaryJpy: 280000,
+    allowancesJpy: 20000,
+    overtimeJpy: 12000,
+    deductionsJpy: 41000,
+    netSalaryJpy: 271000,
+    paymentMethod: 'Bank Transfer (SMBC)',
+    paymentDate: '',
+    status: 'PENDING',
+    remarks: 'Awaiting month-end closing confirmation.',
+    createdAt: '2026-10-25T09:00:00Z',
+    updatedAt: '2026-10-25T09:00:00Z',
+  },
+];
+
 // Local Storage Keys
 export const STORAGE_KEYS = {
   PROFILE: 'ytl_company_profile_v2',
@@ -1675,6 +1858,9 @@ export const STORAGE_KEYS = {
   QUOTATIONS: 'ytl_quotations_v2',
   COSTINGS: 'ytl_shipment_costings_v2',
   SHIPPING_LINE_PAYMENTS: 'ytl_shipping_line_payments_v2',
+  CUSTOM_SI: 'ytl_custom_si_v2',
+  DRAYAGES: 'ytl_drayages_v2',
+  SALARIES: 'ytl_salaries_v2',
   SESSION: 'ytl_auth_session_v2',
 };
 
@@ -1923,6 +2109,45 @@ export const saveShippingLinePayments = (payments: ShippingLinePayment[]): void 
   localStorage.setItem(STORAGE_KEYS.SHIPPING_LINE_PAYMENTS, JSON.stringify(payments));
 };
 
+export const getCustomSiRecords = (): CustomSiRecord[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CUSTOM_SI);
+    return raw ? JSON.parse(raw) : INITIAL_CUSTOM_SI_RECORDS;
+  } catch {
+    return INITIAL_CUSTOM_SI_RECORDS;
+  }
+};
+
+export const saveCustomSiRecords = (records: CustomSiRecord[]): void => {
+  localStorage.setItem(STORAGE_KEYS.CUSTOM_SI, JSON.stringify(records));
+};
+
+export const getDrayages = (): DrayageRecord[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.DRAYAGES);
+    return raw ? JSON.parse(raw) : INITIAL_DRAYAGES;
+  } catch {
+    return INITIAL_DRAYAGES;
+  }
+};
+
+export const saveDrayages = (drayages: DrayageRecord[]): void => {
+  localStorage.setItem(STORAGE_KEYS.DRAYAGES, JSON.stringify(drayages));
+};
+
+export const getSalaries = (): SalaryRecord[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.SALARIES);
+    return raw ? JSON.parse(raw) : INITIAL_SALARIES;
+  } catch {
+    return INITIAL_SALARIES;
+  }
+};
+
+export const saveSalaries = (salaries: SalaryRecord[]): void => {
+  localStorage.setItem(STORAGE_KEYS.SALARIES, JSON.stringify(salaries));
+};
+
 export const resetAllToDefault = (): void => {
   localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(DEFAULT_COMPANY_PROFILE));
   localStorage.setItem(STORAGE_KEYS.BOOKINGS, JSON.stringify(INITIAL_BOOKINGS));
@@ -1943,4 +2168,7 @@ export const resetAllToDefault = (): void => {
     STORAGE_KEYS.SHIPPING_LINE_PAYMENTS,
     JSON.stringify(INITIAL_SHIPPING_LINE_PAYMENTS)
   );
+  localStorage.setItem(STORAGE_KEYS.CUSTOM_SI, JSON.stringify(INITIAL_CUSTOM_SI_RECORDS));
+  localStorage.setItem(STORAGE_KEYS.DRAYAGES, JSON.stringify(INITIAL_DRAYAGES));
+  localStorage.setItem(STORAGE_KEYS.SALARIES, JSON.stringify(INITIAL_SALARIES));
 };

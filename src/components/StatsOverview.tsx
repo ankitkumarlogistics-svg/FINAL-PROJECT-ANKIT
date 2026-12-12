@@ -149,60 +149,82 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
         </div>
 
         {/* Card 3: Overall Net Profit / Loss */}
-        <div
-          onClick={onSelectInvoicesTab}
-          className={`cursor-pointer border rounded-xl p-3 sm:p-4 transition-all shadow-xs ${
-            pl.netProfitLossJpy >= 0
-              ? 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-300'
-              : 'bg-rose-50/60 border-rose-300 hover:border-rose-400'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className={`text-[11px] sm:text-xs font-bold uppercase tracking-wider truncate ${
-                pl.netProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-800'
-              }`}
-            >
-              Overall Net {pl.netProfitLossJpy >= 0 ? 'Profit' : 'Loss'}
-            </span>
+        {(() => {
+          const hasHeadlineLoss =
+            pl.netProfitLossJpy < 0 ||
+            (pl.netProfitLossJpy === 0 && pl.costedRevenueJpy === 0 && pl.netProfitLossUsd < 0);
+          const isUsdPrimary =
+            pl.costedRevenueJpy === 0 && pl.totalCostJpy === 0 && pl.usdInvoiceCount > 0;
+          return (
             <div
-              className={`p-1.5 rounded-lg shrink-0 ${
-                pl.netProfitLossJpy >= 0
-                  ? 'bg-emerald-100 text-emerald-700'
-                  : 'bg-rose-100 text-rose-700'
+              onClick={onSelectInvoicesTab}
+              className={`cursor-pointer border rounded-xl p-3 sm:p-4 transition-all shadow-xs ${
+                !hasHeadlineLoss
+                  ? 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-300'
+                  : 'bg-rose-50/60 border-rose-300 hover:border-rose-400'
               }`}
             >
-              {pl.netProfitLossJpy >= 0 ? (
-                <TrendingUp className="w-4 h-4" />
+              <div className="flex items-center justify-between">
+                <span
+                  className={`text-[11px] sm:text-xs font-bold uppercase tracking-wider truncate ${
+                    !hasHeadlineLoss ? 'text-emerald-800' : 'text-rose-800'
+                  }`}
+                >
+                  Overall Net {!hasHeadlineLoss ? 'Profit' : 'Loss'}
+                </span>
+                <div
+                  className={`p-1.5 rounded-lg shrink-0 ${
+                    !hasHeadlineLoss
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-rose-100 text-rose-700'
+                  }`}
+                >
+                  {!hasHeadlineLoss ? (
+                    <TrendingUp className="w-4 h-4" />
+                  ) : (
+                    <TrendingDown className="w-4 h-4" />
+                  )}
+                </div>
+              </div>
+              {isUsdPrimary ? (
+                <div
+                  className={`mt-1.5 text-lg sm:text-2xl font-extrabold font-mono tabular-nums truncate ${
+                    pl.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  {pl.netProfitLossUsd >= 0 ? '+' : '-'}
+                  {formatInvoiceAmount(Math.abs(pl.netProfitLossUsd), 'USD')} USD
+                </div>
               ) : (
-                <TrendingDown className="w-4 h-4" />
+                <>
+                  <div
+                    className={`mt-1.5 text-lg sm:text-2xl font-extrabold font-mono tabular-nums truncate ${
+                      pl.netProfitLossJpy >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {pl.netProfitLossJpy >= 0 ? '+' : '-'}¥{Math.abs(pl.netProfitLossJpy).toLocaleString()}
+                  </div>
+                  {pl.usdInvoiceCount > 0 && (
+                    <div
+                      className={`text-xs font-mono font-extrabold tabular-nums ${
+                        pl.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                      }`}
+                    >
+                      USD: {pl.netProfitLossUsd >= 0 ? '+' : '-'}
+                      {formatInvoiceAmount(Math.abs(pl.netProfitLossUsd), 'USD')}
+                    </div>
+                  )}
+                </>
               )}
+              <div className="mt-1 text-[10px] font-medium flex items-center justify-between text-slate-600">
+                <span>Margin: {pl.overallMarginPct}% ({pl.costEnteredCount} costed)</span>
+                <span>
+                  +¥{pl.totalProfitJpy.toLocaleString()} / -¥{pl.totalLossJpy.toLocaleString()}
+                </span>
+              </div>
             </div>
-          </div>
-          <div
-            className={`mt-1.5 text-lg sm:text-2xl font-extrabold font-mono tabular-nums truncate ${
-              pl.netProfitLossJpy >= 0 ? 'text-emerald-700' : 'text-rose-700'
-            }`}
-          >
-            {pl.netProfitLossJpy >= 0 ? '+' : '-'}¥{Math.abs(pl.netProfitLossJpy).toLocaleString()}
-          </div>
-          {pl.usdInvoiceCount > 0 && (
-            <div
-              className={`text-xs font-mono font-extrabold tabular-nums ${
-                pl.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
-              }`}
-            >
-              + {pl.netProfitLossUsd >= 0 ? '+' : '-'}
-              {formatInvoiceAmount(Math.abs(pl.netProfitLossUsd), 'USD')} USD
-            </div>
-          )}
-          <div className="mt-1 text-[10px] font-medium flex items-center justify-between text-slate-600">
-            <span>Margin: {pl.overallMarginPct}%</span>
-            <span>
-              +¥{pl.totalProfitJpy.toLocaleString()} / -¥{pl.totalLossJpy.toLocaleString()}
-            </span>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Card 4: Bookings & Quotations */}
         <div

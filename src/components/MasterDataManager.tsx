@@ -86,16 +86,30 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
     {
       id: 'shippingCompanies',
       title: 'Shipping Lines',
-      description: 'Ocean carrier lines & shipping companies (e.g. CMA-CGM, ONE, MAERSK, MSC)',
+      description: 'Ocean carrier lines used in Booking dropdowns (e.g. CMA-CGM, ONE, MAERSK, MSC)',
       icon: <Ship className="w-4 h-4 text-sky-600" />,
       placeholder: 'e.g. HAPAG-LLOYD',
     },
     {
+      id: 'portNames',
+      title: 'Ports of Loading (POL)',
+      description: 'Japan loading ports & Ports of Receipt used in Booking POL/POR dropdowns (e.g. NAGOYA, YOKOHAMA, KOBE)',
+      icon: <Anchor className="w-4 h-4 text-amber-600" />,
+      placeholder: 'e.g. MOJI, JAPAN',
+    },
+    {
       id: 'destinations',
-      title: 'Destinations (POD)',
-      description: 'Discharge ports & overseas destinations (e.g. DUBLIN, KARACHI, MOMBASA)',
+      title: 'Ports of Discharge (POD)',
+      description: 'Overseas discharge ports used in Booking POD dropdowns (e.g. DUBLIN, KARACHI, MOMBASA)',
       icon: <MapPin className="w-4 h-4 text-emerald-600" />,
       placeholder: 'e.g. DAR ES SALAAM, TANZANIA',
+    },
+    {
+      id: 'finalDestinations',
+      title: 'Final Destinations (FPOD)',
+      description: 'Final place of delivery / inland destination points used in Booking FPOD dropdowns',
+      icon: <MapPin className="w-4 h-4 text-purple-600" />,
+      placeholder: 'e.g. KAMPALA (UG via MBA)',
     },
     {
       id: 'makeModels',
@@ -103,20 +117,6 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
       description: 'Vehicle makes, models, and chassis codes (e.g. TOYOTA PRIUS, LAND CRUISER)',
       icon: <Car className="w-4 h-4 text-indigo-600" />,
       placeholder: 'e.g. TOYOTA HARRIER (MXUA80)',
-    },
-    {
-      id: 'finalDestinations',
-      title: 'Final Destinations (FPOD)',
-      description: 'Final place of delivery / inland destination points',
-      icon: <MapPin className="w-4 h-4 text-purple-600" />,
-      placeholder: 'e.g. KAMPALA (UG via MBA)',
-    },
-    {
-      id: 'portNames',
-      title: 'Port Names',
-      description: 'Origin & discharge ports (e.g. NAGOYA, YOKOHAMA, KOBE, MOJI)',
-      icon: <Anchor className="w-4 h-4 text-amber-600" />,
-      placeholder: 'e.g. MOJI, JAPAN',
     },
     {
       id: 'vehicleColors',
@@ -261,60 +261,36 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
   );
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner with Direct Cloud Save and Export Options */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-xs">
+    <div className="space-y-5">
+      {/* Executive Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-sky-800 text-xs font-bold uppercase tracking-wider">
-            <Database className="w-4 h-4 text-sky-600" />
-            <span>Master Configuration</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
+          <h2 className="text-xl font-bold text-slate-900">
             Master Data Management
           </h2>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Maintain drop-down master options for Shipping Lines, Destinations, Make & Models, FPOD, Port Names, and Colors.
+          <p className="text-xs text-slate-500 mt-0.5">
+            Maintain dropdown master lists for Ports of Loading (POL), Ports of Discharge (POD), Shipping Lines, FPOD, Make &amp; Models, and Colors.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          {/* Cloud Save Button */}
-          <button
-            type="button"
-            onClick={handleSaveAllToCloud}
-            disabled={isSavingToCloud}
-            className="flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs transition-colors"
-            title="Save and synchronize all master data to Cloud Firestore"
-          >
-            {isSavingToCloud ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : cloudSyncedNotice ? (
-              <CheckCircle2 className="w-4 h-4 text-white" />
-            ) : (
-              <Cloud className="w-4 h-4" />
-            )}
-            <span>{cloudSyncedNotice ? 'Cloud Synced!' : 'Save Masters to Cloud'}</span>
-          </button>
-
-          {/* Export Excel Catalog */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           {canExportExcel && (
             <button
               type="button"
               onClick={handleExportExcelCatalog}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
               title="Export full catalog to Excel"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
-              <span>Excel</span>
+              <span>Export Excel</span>
             </button>
           )}
 
-          {/* Download PDF Catalog */}
           <button
             type="button"
             onClick={handleDownloadPdfCatalog}
             disabled={isExportingPdf}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
             title="Download complete Master Catalog as PDF"
           >
             {isExportingPdf ? (
@@ -324,13 +300,91 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
             )}
             <span>PDF Catalog</span>
           </button>
+
+          <button
+            type="button"
+            onClick={handleSaveAllToCloud}
+            disabled={isSavingToCloud}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
+            title="Save and synchronize all master data to Cloud Firestore"
+          >
+            {isSavingToCloud ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : cloudSyncedNotice ? (
+              <CheckCircle2 className="w-4 h-4 text-white" />
+            ) : (
+              <Cloud className="w-4 h-4" />
+            )}
+            <span>{cloudSyncedNotice ? 'Cloud Synced' : 'Save to Cloud'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Shipping Lines
+            </div>
+            <div className="mt-1 text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {(masters.shippingCompanies || []).length}
+            </div>
+          </div>
+          <div className="p-2 rounded-lg bg-sky-50 text-sky-700 shrink-0">
+            <Ship className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              POL Ports
+            </div>
+            <div className="mt-1 text-2xl font-bold font-mono text-amber-700 tabular-nums">
+              {(masters.portNames || []).length}
+            </div>
+          </div>
+          <div className="p-2 rounded-lg bg-amber-50 text-amber-700 shrink-0">
+            <Anchor className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              POD Destinations
+            </div>
+            <div className="mt-1 text-2xl font-bold font-mono text-emerald-700 tabular-nums">
+              {(masters.destinations || []).length}
+            </div>
+          </div>
+          <div className="p-2 rounded-lg bg-emerald-50 text-emerald-700 shrink-0">
+            <MapPin className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              FPOD / Vehicle Masters
+            </div>
+            <div className="mt-1 text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {(masters.finalDestinations || []).length +
+                (masters.makeModels || []).length +
+                (masters.vehicleColors || []).length}
+            </div>
+          </div>
+          <div className="p-2 rounded-lg bg-slate-100 text-slate-700 shrink-0">
+            <Database className="w-4 h-4" />
+          </div>
         </div>
       </div>
 
       {cloudSyncedNotice && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-semibold flex items-center gap-2 animate-fadeIn">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span>All master lists have been permanently saved & synchronized with Cloud Firestore database!</span>
+        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-semibold flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>All master lists have been saved and synchronized to Cloud Firestore.</span>
         </div>
       )}
 
@@ -345,16 +399,16 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
               setSearchTerm('');
               setEditingItem(null);
             }}
-            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg border transition-all whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
               activeCategory === cat.id
-                ? 'bg-sky-700 text-white border-sky-700 shadow-xs'
+                ? 'bg-sky-700 text-white border-sky-700 shadow-2xs'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
             }`}
           >
             {cat.icon}
             <span>{cat.title}</span>
             <span
-              className={`px-1.5 py-0.2 rounded-full text-[10px] ${
+              className={`px-1.5 py-0.5 rounded-md font-mono text-[10px] tabular-nums ${
                 activeCategory === cat.id ? 'bg-sky-800 text-sky-100' : 'bg-slate-100 text-slate-600'
               }`}
             >

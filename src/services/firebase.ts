@@ -29,6 +29,9 @@ import {
   Quotation,
   ShipmentCosting,
   ShippingLinePayment,
+  CustomSiRecord,
+  DrayageRecord,
+  SalaryRecord,
 } from '../types';
 import {
   DEFAULT_COMPANY_PROFILE,
@@ -47,6 +50,9 @@ import {
   INITIAL_QUOTATIONS,
   INITIAL_COSTINGS,
   INITIAL_SHIPPING_LINE_PAYMENTS,
+  INITIAL_CUSTOM_SI_RECORDS,
+  INITIAL_DRAYAGES,
+  INITIAL_SALARIES,
   getCompanyProfile,
   getBookings,
   getInvoices,
@@ -63,6 +69,9 @@ import {
   getQuotations,
   getCostings,
   getShippingLinePayments,
+  getCustomSiRecords,
+  getDrayages,
+  getSalaries,
   saveCompanyProfile,
   saveBookings,
   saveInvoices,
@@ -79,21 +88,28 @@ import {
   saveQuotations,
   saveCostings,
   saveShippingLinePayments,
+  saveCustomSiRecords,
+  saveDrayages,
+  saveSalaries,
 } from '../utils/storage';
 
 // Active Firebase configuration (supports env vars or firebase-applet-config.json)
+const rawFirebaseConfig = firebaseConfig as typeof firebaseConfig & {
+  firestoreDatabaseId?: string;
+};
+
 const activeConfig = {
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || firebaseConfig?.projectId || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || firebaseConfig?.appId || '',
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || firebaseConfig?.apiKey || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfig?.authDomain || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || rawFirebaseConfig?.projectId || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || rawFirebaseConfig?.appId || '',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || rawFirebaseConfig?.apiKey || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || rawFirebaseConfig?.authDomain || '',
   firestoreDatabaseId:
     import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
-    firebaseConfig?.firestoreDatabaseId ||
+    rawFirebaseConfig?.firestoreDatabaseId ||
     '(default)',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfig?.storageBucket || '',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || rawFirebaseConfig?.storageBucket || '',
   messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfig?.messagingSenderId || '',
+    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || rawFirebaseConfig?.messagingSenderId || '',
 };
 
 // Initialize Firebase App
@@ -284,6 +300,9 @@ const KYC_COLLECTION = 'kyc';
 const QUOTATIONS_COLLECTION = 'quotations';
 const COSTINGS_COLLECTION = 'shipmentCostings';
 const SHIPPING_LINE_PAYMENTS_COLLECTION = 'shippingLinePayments';
+const CUSTOM_SI_COLLECTION = 'customSiRecords';
+const DRAYAGES_COLLECTION = 'drayages';
+const SALARIES_COLLECTION = 'salaries';
 
 let hasSeeded = false;
 
@@ -476,6 +495,36 @@ export async function initializeAndSeedCloudData(): Promise<void> {
       const seedSlp = localSlp.length > 0 ? localSlp : INITIAL_SHIPPING_LINE_PAYMENTS;
       for (const p of seedSlp) {
         await setDoc(doc(db, SHIPPING_LINE_PAYMENTS_COLLECTION, p.id), sanitizeForFirestore(p), { merge: true });
+      }
+    }
+
+    // 17. Custom & SI Records
+    const csiSnap = await getDocs(collection(db, CUSTOM_SI_COLLECTION));
+    if (csiSnap.empty) {
+      const localCsi = getCustomSiRecords();
+      const seedCsi = localCsi.length > 0 ? localCsi : INITIAL_CUSTOM_SI_RECORDS;
+      for (const r of seedCsi) {
+        await setDoc(doc(db, CUSTOM_SI_COLLECTION, r.id), sanitizeForFirestore(r), { merge: true });
+      }
+    }
+
+    // 18. Drayages
+    const drgSnap = await getDocs(collection(db, DRAYAGES_COLLECTION));
+    if (drgSnap.empty) {
+      const localDrg = getDrayages();
+      const seedDrg = localDrg.length > 0 ? localDrg : INITIAL_DRAYAGES;
+      for (const d of seedDrg) {
+        await setDoc(doc(db, DRAYAGES_COLLECTION, d.id), sanitizeForFirestore(d), { merge: true });
+      }
+    }
+
+    // 19. Salaries
+    const salSnap = await getDocs(collection(db, SALARIES_COLLECTION));
+    if (salSnap.empty) {
+      const localSal = getSalaries();
+      const seedSal = localSal.length > 0 ? localSal : INITIAL_SALARIES;
+      for (const s of seedSal) {
+        await setDoc(doc(db, SALARIES_COLLECTION, s.id), sanitizeForFirestore(s), { merge: true });
       }
     }
 
@@ -1147,6 +1196,134 @@ export async function deleteCostingFromCloud(costingId: string): Promise<void> {
   const path = `${COSTINGS_COLLECTION}/${costingId}`;
   try {
     await deleteDoc(doc(db, COSTINGS_COLLECTION, costingId));
+    notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------------- Custom & SI Records ----------------
+export function subscribeToCloudCustomSiRecords(
+  onData: (records: CustomSiRecord[]) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, CUSTOM_SI_COLLECTION),
+    (snapshot) => {
+      notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+      if (!snapshot.empty) {
+        const list: CustomSiRecord[] = snapshot.docs.map((d) => d.data() as CustomSiRecord);
+        list.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+        saveCustomSiRecords(list);
+        onData(list);
+      } else if (hasSeeded) {
+        saveCustomSiRecords([]);
+        onData([]);
+      }
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, CUSTOM_SI_COLLECTION);
+    }
+  );
+}
+
+export async function saveCustomSiRecordToCloud(record: CustomSiRecord): Promise<void> {
+  const path = `${CUSTOM_SI_COLLECTION}/${record.id}`;
+  try {
+    await setDoc(doc(db, CUSTOM_SI_COLLECTION, record.id), sanitizeForFirestore(record), { merge: true });
+    notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCustomSiRecordFromCloud(recordId: string): Promise<void> {
+  const path = `${CUSTOM_SI_COLLECTION}/${recordId}`;
+  try {
+    await deleteDoc(doc(db, CUSTOM_SI_COLLECTION, recordId));
+    notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------------- Drayage Records ----------------
+export function subscribeToCloudDrayages(onData: (drayages: DrayageRecord[]) => void): Unsubscribe {
+  return onSnapshot(
+    collection(db, DRAYAGES_COLLECTION),
+    (snapshot) => {
+      notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+      if (!snapshot.empty) {
+        const list: DrayageRecord[] = snapshot.docs.map((d) => d.data() as DrayageRecord);
+        list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        saveDrayages(list);
+        onData(list);
+      } else if (hasSeeded) {
+        saveDrayages([]);
+        onData([]);
+      }
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, DRAYAGES_COLLECTION);
+    }
+  );
+}
+
+export async function saveDrayageToCloud(record: DrayageRecord): Promise<void> {
+  const path = `${DRAYAGES_COLLECTION}/${record.id}`;
+  try {
+    await setDoc(doc(db, DRAYAGES_COLLECTION, record.id), sanitizeForFirestore(record), { merge: true });
+    notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteDrayageFromCloud(recordId: string): Promise<void> {
+  const path = `${DRAYAGES_COLLECTION}/${recordId}`;
+  try {
+    await deleteDoc(doc(db, DRAYAGES_COLLECTION, recordId));
+    notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------------- Salary Records ----------------
+export function subscribeToCloudSalaries(onData: (salaries: SalaryRecord[]) => void): Unsubscribe {
+  return onSnapshot(
+    collection(db, SALARIES_COLLECTION),
+    (snapshot) => {
+      notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+      if (!snapshot.empty) {
+        const list: SalaryRecord[] = snapshot.docs.map((d) => d.data() as SalaryRecord);
+        list.sort((a, b) => (b.salaryMonth || '').localeCompare(a.salaryMonth || ''));
+        saveSalaries(list);
+        onData(list);
+      } else if (hasSeeded) {
+        saveSalaries([]);
+        onData([]);
+      }
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.GET, SALARIES_COLLECTION);
+    }
+  );
+}
+
+export async function saveSalaryToCloud(record: SalaryRecord): Promise<void> {
+  const path = `${SALARIES_COLLECTION}/${record.id}`;
+  try {
+    await setDoc(doc(db, SALARIES_COLLECTION, record.id), sanitizeForFirestore(record), { merge: true });
+    notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteSalaryFromCloud(recordId: string): Promise<void> {
+  const path = `${SALARIES_COLLECTION}/${recordId}`;
+  try {
+    await deleteDoc(doc(db, SALARIES_COLLECTION, recordId));
     notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);

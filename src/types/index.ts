@@ -129,6 +129,7 @@ export interface KycRecord {
 }
 
 export type BookingStatus = 'DRAFT' | 'CONFIRMED' | 'SHIPPED' | 'CANCELLED';
+export type CustomByOption = 'CUSTOMER' | 'YOKOHAMA_TRADING';
 
 export interface BookingConfirmation {
   id: string;
@@ -137,6 +138,7 @@ export interface BookingConfirmation {
   blNo?: string;
   date: string;
   status: BookingStatus;
+  customBy?: CustomByOption;
   customerCompany: string;
   forwarderCompany?: string;
   shipperCompany: string;
@@ -505,16 +507,82 @@ export interface ShippingLinePayment {
   updatedAt: string;
 }
 
+export type CustomSiDocStatus = 'PENDING' | 'DONE';
+
+export interface CustomSiRecord {
+  id: string;
+  bookingId: string;
+  bookingNumber: string;
+  docReceivedStatus: CustomSiDocStatus;
+  customStatus: string;
+  blStatus: string;
+  googleDriveLink: string;
+  remarks?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type DrayageStatus = 'SCHEDULED' | 'DISPATCHED' | 'IN_CY' | 'COMPLETED' | 'CANCELLED';
+
+export interface DrayageRecord {
+  id: string;
+  drayageNo: string;
+  date: string;
+  linkedBookingId?: string;
+  bookingNo: string;
+  customerCompany: string;
+  truckingCompany: string;
+  containerNo: string;
+  containerSize: string;
+  pickupLocation: string;
+  deliveryLocation: string;
+  pickupDate: string;
+  deliveryDate: string;
+  cyCutDate: string;
+  drayageCostJpy: number;
+  sellingRateJpy: number;
+  status: DrayageStatus;
+  driverContact?: string;
+  remarks?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SalaryStatus = 'PENDING' | 'PAID';
+
+export interface SalaryRecord {
+  id: string;
+  salaryMonth: string; // YYYY-MM
+  employeeName: string;
+  employeeCode: string;
+  department: string;
+  designation: string;
+  basicSalaryJpy: number;
+  allowancesJpy: number;
+  overtimeJpy: number;
+  deductionsJpy: number;
+  netSalaryJpy: number;
+  paymentMethod: string;
+  paymentDate: string;
+  status: SalaryStatus;
+  remarks?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type UserRole = 'ADMIN' | 'STAFF';
 
 export interface UserPermissions {
   viewDashboard: boolean;
   viewBookings: boolean;
+  viewCustomSi: boolean;
+  viewDrayage: boolean;
   viewQuotations: boolean;
   viewInvoices: boolean;
   viewCustomerPayments: boolean;
   viewCustomers: boolean;
   viewKyc: boolean;
+  viewSalary: boolean;
   viewMasters: boolean;
   viewProfitLoss: boolean; // View Selling, Actual Cost, Net P&L, Owner Simple View & Team PDF
   editInvoiceCosting: boolean; // Add/edit internal actual shipping line costs & penalties
@@ -546,11 +614,14 @@ export interface AuthSession {
 export type ActiveTab =
   | 'dashboard'
   | 'bookings'
+  | 'customSi'
+  | 'drayage'
   | 'quotations'
   | 'invoices'
   | 'customerPayments'
   | 'customers'
   | 'kyc'
+  | 'salary'
   | 'masters'
   | 'admin'
   | 'settings';

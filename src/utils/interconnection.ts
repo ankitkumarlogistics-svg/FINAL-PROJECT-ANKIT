@@ -1,5 +1,6 @@
 import {
   BookingConfirmation,
+  CustomSiRecord,
   FreightInvoice,
   InvoiceStatus,
   Quotation,
@@ -404,9 +405,35 @@ export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss
       costSource = 'INVOICE_COST';
     }
 
+    if (!hasExplicitInvoiceCost) {
+      return {
+        currency: 'USD',
+        isUsdInvoice: true,
+        sellingAmount: sellingUsd,
+        actualCostAmount: 0,
+        netProfitLossAmount: 0,
+        sellingJpy: 0,
+        actualCostJpy: 0,
+        netProfitLossJpy: 0,
+        sellingUsd,
+        actualCostUsd: 0,
+        netProfitLossUsd: 0,
+        marginPct: 0,
+        isProfit: false,
+        isLoss: false,
+        hasCostEntered: false,
+        costSource: 'NONE',
+        extraOrPenaltyCount,
+      };
+    }
+
     const netProfitLossUsd = roundUsd(sellingUsd - actualCostUsd);
     const marginPct =
-      sellingUsd > 0 ? Math.round((netProfitLossUsd / sellingUsd) * 1000) / 10 : 0;
+      sellingUsd > 0
+        ? Math.round((netProfitLossUsd / sellingUsd) * 1000) / 10
+        : actualCostUsd > 0
+        ? -100
+        : 0;
 
     return {
       currency: 'USD',
@@ -423,7 +450,7 @@ export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss
       marginPct,
       isProfit: netProfitLossUsd >= 0,
       isLoss: netProfitLossUsd < 0,
-      hasCostEntered: hasExplicitInvoiceCost,
+      hasCostEntered: true,
       costSource,
       extraOrPenaltyCount,
     };
@@ -435,10 +462,14 @@ export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss
     (inv.grandTotalJpy > 0 || fallbackJpy.grandTotalJpy === 0)
       ? Math.max(0, Math.round(inv.grandTotalJpy))
       : fallbackJpy.grandTotalJpy;
-  const itemsTotalJpy = costItems.reduce(
-    (sum, item) => sum + Math.max(0, Math.round(item.lineCostJpy || 0)),
-    0
-  );
+  const fallbackFx = Number(inv.exchangeRate) || 155;
+  const itemsTotalJpy = costItems.reduce((sum, item) => {
+    const computed =
+      Number(item.unitCost || 0) > 0 || Number(item.lineCostJpy || 0) === 0
+        ? computeCostItemJpy(item, fallbackFx)
+        : Math.round(item.lineCostJpy || 0);
+    return sum + Math.max(0, computed);
+  }, 0);
 
   const hasExplicitInvoiceCost =
     Boolean(inv.actualCostUpdatedAt) ||
@@ -456,9 +487,35 @@ export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss
     costSource = 'INVOICE_COST';
   }
 
+  if (!hasExplicitInvoiceCost) {
+    return {
+      currency: 'JPY',
+      isUsdInvoice: false,
+      sellingAmount: sellingJpy,
+      actualCostAmount: 0,
+      netProfitLossAmount: 0,
+      sellingJpy,
+      actualCostJpy: 0,
+      netProfitLossJpy: 0,
+      sellingUsd: 0,
+      actualCostUsd: 0,
+      netProfitLossUsd: 0,
+      marginPct: 0,
+      isProfit: false,
+      isLoss: false,
+      hasCostEntered: false,
+      costSource: 'NONE',
+      extraOrPenaltyCount,
+    };
+  }
+
   const netProfitLossJpy = sellingJpy - actualCostJpy;
   const marginPct =
-    sellingJpy > 0 ? Math.round((netProfitLossJpy / sellingJpy) * 1000) / 10 : 0;
+    sellingJpy > 0
+      ? Math.round((netProfitLossJpy / sellingJpy) * 1000) / 10
+      : actualCostJpy > 0
+      ? -100
+      : 0;
 
   return {
     currency: 'JPY',
@@ -475,7 +532,7 @@ export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss
     marginPct,
     isProfit: netProfitLossJpy >= 0,
     isLoss: netProfitLossJpy < 0,
-    hasCostEntered: hasExplicitInvoiceCost,
+    hasCostEntered: true,
     costSource,
     extraOrPenaltyCount,
   };
@@ -483,6 +540,7 @@ export function computeInvoiceProfitLoss(inv: FreightInvoice): InvoiceProfitLoss
 
 export interface OverallProfitLossSummary {
   totalRevenueJpy: number;
+  costedRevenueJpy: number;
   totalCostJpy: number;
   totalProfitJpy: number;
   totalLossJpy: number;
@@ -490,6 +548,7 @@ export interface OverallProfitLossSummary {
   overallMarginPct: number;
   usdInvoiceCount: number;
   totalRevenueUsd: number;
+  costedRevenueUsd: number;
   totalCostUsd: number;
   totalProfitUsd: number;
   totalLossUsd: number;
@@ -508,18 +567,21 @@ export interface OverallProfitLossSummary {
 /**
  * Calculates company-wide Selling Amount, Actual Cost, and Net Profit/Loss
  * exclusively from Freight Invoices & their entered actual costs.
- * Quotations remain 100% separate and never feed P&L or revenue.
+ * Uncosted invoices are tracked in totalRevenue but excluded from Net Profit/Loss
+ * so missing costs never appear as 100% profit.
  */
 export function computeOverallProfitLossSummary(
   quotations: Quotation[],
   invoices: FreightInvoice[]
 ): OverallProfitLossSummary {
   let totalRevenueJpy = 0;
+  let costedRevenueJpy = 0;
   let totalCostJpy = 0;
   let totalProfitJpy = 0;
   let totalLossJpy = 0;
   let usdInvoiceCount = 0;
   let totalRevenueUsd = 0;
+  let costedRevenueUsd = 0;
   let totalCostUsd = 0;
   let totalProfitUsd = 0;
   let totalLossUsd = 0;
@@ -536,19 +598,25 @@ export function computeOverallProfitLossSummary(
     if (pl.isUsdInvoice) {
       usdInvoiceCount += 1;
       totalRevenueUsd += pl.sellingUsd;
-      totalCostUsd += pl.actualCostUsd;
-      if (pl.netProfitLossUsd >= 0) {
-        totalProfitUsd += pl.netProfitLossUsd;
-      } else {
-        totalLossUsd += Math.abs(pl.netProfitLossUsd);
+      if (pl.hasCostEntered) {
+        costedRevenueUsd += pl.sellingUsd;
+        totalCostUsd += pl.actualCostUsd;
+        if (pl.netProfitLossUsd >= 0) {
+          totalProfitUsd += pl.netProfitLossUsd;
+        } else {
+          totalLossUsd += Math.abs(pl.netProfitLossUsd);
+        }
       }
     } else {
       totalRevenueJpy += pl.sellingJpy;
-      totalCostJpy += pl.actualCostJpy;
-      if (pl.netProfitLossJpy >= 0) {
-        totalProfitJpy += pl.netProfitLossJpy;
-      } else {
-        totalLossJpy += Math.abs(pl.netProfitLossJpy);
+      if (pl.hasCostEntered) {
+        costedRevenueJpy += pl.sellingJpy;
+        totalCostJpy += pl.actualCostJpy;
+        if (pl.netProfitLossJpy >= 0) {
+          totalProfitJpy += pl.netProfitLossJpy;
+        } else {
+          totalLossJpy += Math.abs(pl.netProfitLossJpy);
+        }
       }
     }
     if (pl.hasCostEntered) {
@@ -568,12 +636,22 @@ export function computeOverallProfitLossSummary(
     }
   });
 
-  const netProfitLossJpy = totalRevenueJpy - totalCostJpy;
+  const netProfitLossJpy = costedRevenueJpy - totalCostJpy;
+  const netProfitLossUsd = roundUsd(costedRevenueUsd - totalCostUsd);
   const overallMarginPct =
-    totalRevenueJpy > 0 ? Math.round((netProfitLossJpy / totalRevenueJpy) * 1000) / 10 : 0;
+    costedRevenueJpy > 0
+      ? Math.round((netProfitLossJpy / costedRevenueJpy) * 1000) / 10
+      : totalCostJpy > 0
+      ? -100
+      : costedRevenueUsd > 0
+      ? Math.round((netProfitLossUsd / costedRevenueUsd) * 1000) / 10
+      : totalCostUsd > 0
+      ? -100
+      : 0;
 
   return {
     totalRevenueJpy,
+    costedRevenueJpy,
     totalCostJpy,
     totalProfitJpy,
     totalLossJpy,
@@ -581,10 +659,11 @@ export function computeOverallProfitLossSummary(
     overallMarginPct,
     usdInvoiceCount,
     totalRevenueUsd: roundUsd(totalRevenueUsd),
+    costedRevenueUsd: roundUsd(costedRevenueUsd),
     totalCostUsd: roundUsd(totalCostUsd),
     totalProfitUsd: roundUsd(totalProfitUsd),
     totalLossUsd: roundUsd(totalLossUsd),
-    netProfitLossUsd: roundUsd(totalRevenueUsd - totalCostUsd),
+    netProfitLossUsd,
     pendingCustomerUsd: roundUsd(pendingCustomerUsd),
     collectedCustomerUsd: roundUsd(collectedCustomerUsd),
     confirmedShipmentsCount: invoices.length,
@@ -624,3 +703,116 @@ export function formatContainerSummary(booking: BookingConfirmation): string {
   const nums = booking.containerNumbers ? ` [${booking.containerNumbers}]` : '';
   return `${count} x ${size}${nums}`;
 }
+
+export function parseLocalDateYmd(dateStr?: string): Date | null {
+  if (!dateStr) return null;
+  const parts = dateStr.trim().split('-').map((p) => parseInt(p, 10));
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return null;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  if (Number.isNaN(d.getTime())) return null;
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+/**
+ * Sorts records with the latest CY Cut Date (YYYY-MM-DD) first.
+ * Records without a valid CY Cut Date are placed after dated records.
+ */
+export function compareCyCutDatesDesc(
+  aCyCut?: string,
+  bCyCut?: string,
+  aFallbackDate?: string,
+  bFallbackDate?: string
+): number {
+  const aCut = (aCyCut || '').trim();
+  const bCut = (bCyCut || '').trim();
+
+  if (aCut && !bCut) return -1;
+  if (!aCut && bCut) return 1;
+  if (aCut && bCut && aCut !== bCut) {
+    return bCut.localeCompare(aCut);
+  }
+
+  const aFb = (aFallbackDate || '').trim();
+  const bFb = (bFallbackDate || '').trim();
+  if (aFb && !bFb) return -1;
+  if (!aFb && bFb) return 1;
+  return bFb.localeCompare(aFb);
+}
+
+export function isCustomStatusDone(customStatus?: string): boolean {
+  const normalized = (customStatus || '').trim().toUpperCase();
+  if (!normalized) return false;
+  return (
+    normalized === 'CLEARED' ||
+    normalized === 'DONE' ||
+    normalized === 'COMPLETED' ||
+    normalized.startsWith('CLEAR') ||
+    normalized.startsWith('DONE')
+  );
+}
+
+export interface YokohamaCustomAlert {
+  booking: BookingConfirmation;
+  record?: CustomSiRecord;
+  diffDays: number;
+  severity: 'CRITICAL' | 'WARNING';
+  label: string;
+}
+
+/**
+ * Finds all active (non-cancelled) bookings where Custom By is Yokohama Trading,
+ * CY Cut Date is within 1 day (tomorrow, today, or already passed), and Custom Status is not done/cleared.
+ */
+export function getYokohamaCustomUrgentAlerts(
+  bookings: BookingConfirmation[],
+  customSiRecords: CustomSiRecord[],
+  referenceDate?: Date
+): YokohamaCustomAlert[] {
+  const today = referenceDate ? new Date(referenceDate.getTime()) : new Date();
+  today.setHours(0, 0, 0, 0);
+  const msPerDay = 1000 * 60 * 60 * 24;
+
+  const alerts: YokohamaCustomAlert[] = [];
+
+  bookings.forEach((booking) => {
+    if (booking.status === 'CANCELLED') return;
+    if (booking.customBy !== 'YOKOHAMA_TRADING') return;
+
+    const cutDate = parseLocalDateYmd(booking.cyCutDate);
+    if (!cutDate) return;
+
+    const diffDays = Math.round((cutDate.getTime() - today.getTime()) / msPerDay);
+    if (diffDays > 1) return;
+
+    const record =
+      customSiRecords.find((r) => r.bookingId === booking.id) ||
+      customSiRecords.find(
+        (r) =>
+          r.bookingNumber &&
+          booking.bookingNumber &&
+          r.bookingNumber.trim().toUpperCase() === booking.bookingNumber.trim().toUpperCase()
+      );
+
+    if (isCustomStatusDone(record?.customStatus)) return;
+
+    const severity: 'CRITICAL' | 'WARNING' = diffDays <= 0 ? 'CRITICAL' : 'WARNING';
+    const label =
+      diffDays === 1
+        ? '1 Day Left to CY Cut'
+        : diffDays === 0
+        ? 'CY Cut Today — Custom Pending'
+        : `CY Cut Overdue by ${Math.abs(diffDays)}d`;
+
+    alerts.push({
+      booking,
+      record,
+      diffDays,
+      severity,
+      label,
+    });
+  });
+
+  return alerts.sort((a, b) => a.diffDays - b.diffDays);
+}
+

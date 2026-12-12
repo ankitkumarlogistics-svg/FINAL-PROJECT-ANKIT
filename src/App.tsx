@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import {
   BookingConfirmation,
@@ -19,6 +19,9 @@ import {
   MasterData,
   KycRecord,
   Quotation,
+  CustomSiRecord,
+  DrayageRecord,
+  SalaryRecord,
 } from './types';
 import {
   getCompanyProfile,
@@ -53,6 +56,12 @@ import {
   saveMasters,
   getKycRecords,
   saveKycRecords,
+  getCustomSiRecords,
+  saveCustomSiRecords,
+  getDrayages,
+  saveDrayages,
+  getSalaries,
+  saveSalaries,
 } from './utils/storage';
 import {
   initializeAndSeedCloudData,
@@ -96,15 +105,25 @@ import {
   subscribeToCloudKycRecords,
   saveKycRecordToCloud,
   deleteKycRecordFromCloud,
+  subscribeToCloudCustomSiRecords,
+  saveCustomSiRecordToCloud,
+  subscribeToCloudDrayages,
+  saveDrayageToCloud,
+  deleteDrayageFromCloud,
+  subscribeToCloudSalaries,
+  saveSalaryToCloud,
+  deleteSalaryFromCloud,
   subscribeToCloudStatus,
   getCloudStatus,
   CloudSyncStatus,
 } from './services/firebase';
 import {
+  compareCyCutDatesDesc,
   computeOverallProfitLossSummary,
   computeCustomerInvoiceFinance,
   computeInvoiceJpyTotalsFromItems,
   formatInvoiceAmount,
+  getYokohamaCustomUrgentAlerts,
   isUsdOnlyInvoice,
   matchByShipmentKeys,
 } from './utils/interconnection';
@@ -135,6 +154,33 @@ import { MasterDataManager } from './components/MasterDataManager';
 import { KycPrintModal } from './components/KycPrintModal';
 import { TeamFinanceReportModal } from './components/TeamFinanceReportModal';
 import { OwnerSimpleDashboard } from './components/OwnerSimpleDashboard';
+import { CustomSiManagement } from './components/CustomSiManagement';
+import { DrayageManagement } from './components/DrayageManagement';
+import { SalaryManagement } from './components/SalaryManagement';
+import { GoogleSheetsBackupModal } from './components/GoogleSheetsBackupModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import {
+  BackupChangeLogEntry,
+  buildBackupSnapshotJson,
+  clearCachedGoogleBackupToken,
+  createBackupSpreadsheet,
+  extractSpreadsheetId,
+  fetchSpreadsheetMetadata,
+  FullBackupDataset,
+  getGoogleBackupAccessToken,
+  getStoredBackupConfig,
+  getStoredPendingBackupLogs,
+  GoogleAuthExpiredError,
+  googleBackupLogout,
+  googleBackupSignIn,
+  GoogleSheetsBackupConfig,
+  initGoogleBackupAuth,
+  saveBackupConfigToCloud,
+  saveStoredPendingBackupLogs,
+  subscribeToCloudBackupConfig,
+  syncFullBackupToGoogleSheet,
+} from './services/googleSheetsBackup';
 import {
   FileText,
   Receipt,
@@ -172,6 +218,9 @@ export default function App() {
   const [truckingCompanies, setTruckingCompanies] = useState<TruckingCompany[]>(getTruckingCompanies);
   const [masters, setMasters] = useState<MasterData>(getMasters);
   const [kycRecords, setKycRecords] = useState<KycRecord[]>(getKycRecords);
+  const [customSiRecords, setCustomSiRecords] = useState<CustomSiRecord[]>(getCustomSiRecords);
+  const [drayages, setDrayages] = useState<DrayageRecord[]>(getDrayages);
+  const [salaries, setSalaries] = useState<SalaryRecord[]>(getSalaries);
 
   const t = translations[language];
 
@@ -265,6 +314,318 @@ export default function App() {
 
   const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(getCloudStatus);
 
+  // Google Sheets Live Backup State (One-Way Data Backup Only)
+  const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [backupConfig, setBackupConfig] = useState<GoogleSheetsBackupConfig>(
+    getStoredBackupConfig
+  );
+  const [googleUserEmail, setGoogleUserEmail] = useState<string | null>(null);
+  const [hasGoogleToken, setHasGoogleToken] = useState(false);
+  const [sessionAutoConsentGranted, setSessionAutoConsentGranted] = useState(false);
+  const [isBackupSyncing, setIsBackupSyncing] = useState(false);
+  const [backupSyncError, setBackupSyncError] = useState<string | null>(null);
+  const [pendingBackupLogs, setPendingBackupLogs] = useState<BackupChangeLogEntry[]>(
+    getStoredPendingBackupLogs
+  );
+
+  const backupConfigRef = useRef(backupConfig);
+  backupConfigRef.current = backupConfig;
+  const pendingBackupLogsRef = useRef(pendingBackupLogs);
+  pendingBackupLogsRef.current = pendingBackupLogs;
+  const sessionAutoConsentRef = useRef(sessionAutoConsentGranted);
+  sessionAutoConsentRef.current = sessionAutoConsentGranted;
+  const autoSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const latestDatasetRef = useRef<FullBackupDataset>({
+    bookings,
+    customSiRecords,
+    drayages,
+    invoices,
+    quotations,
+    customers,
+    kycRecords,
+    salaries,
+    masters,
+    company,
+    users,
+  });
+  latestDatasetRef.current = {
+    bookings,
+    customSiRecords,
+    drayages,
+    invoices,
+    quotations,
+    customers,
+    kycRecords,
+    salaries,
+    masters,
+    company,
+    users,
+  };
+
+  const executeSheetBackupSync = useCallback(
+    async (
+      targetDataset?: FullBackupDataset,
+      overrideConfig?: GoogleSheetsBackupConfig
+    ): Promise<void> => {
+      const cfg = overrideConfig || backupConfigRef.current;
+      const token = getGoogleBackupAccessToken();
+      if (!cfg.spreadsheetId || !token) return;
+
+      const logsToFlush = [...pendingBackupLogsRef.current];
+      const datasetSnapshot = targetDataset || latestDatasetRef.current;
+      const actor = session.currentUser?.userId || 'System';
+
+      setIsBackupSyncing(true);
+      setBackupSyncError(null);
+      try {
+        const res = await syncFullBackupToGoogleSheet(
+          cfg.spreadsheetId,
+          token,
+          datasetSnapshot,
+          logsToFlush,
+          actor
+        );
+        const remainingLogs = pendingBackupLogsRef.current.slice(logsToFlush.length);
+        pendingBackupLogsRef.current = remainingLogs;
+        setPendingBackupLogs(remainingLogs);
+        saveStoredPendingBackupLogs(remainingLogs);
+
+        const nextConfig: GoogleSheetsBackupConfig = {
+          ...cfg,
+          spreadsheetTitle: res.title || cfg.spreadsheetTitle,
+          spreadsheetUrl: res.spreadsheetUrl || cfg.spreadsheetUrl,
+          lastBackupAt: res.syncedAt,
+          lastBackupStatus: 'Synced',
+          lastBackupCounts: res.summaryText,
+          updatedAt: res.syncedAt,
+        };
+        backupConfigRef.current = nextConfig;
+        setBackupConfig(nextConfig);
+        saveBackupConfigToCloud(nextConfig).catch(console.error);
+      } catch (err) {
+        if (err instanceof GoogleAuthExpiredError) {
+          clearCachedGoogleBackupToken();
+          setHasGoogleToken(false);
+          setSessionAutoConsentGranted(false);
+          sessionAutoConsentRef.current = false;
+        }
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Google Sheets backup sync failed. Changes remain queued locally.';
+        setBackupSyncError(msg);
+      } finally {
+        setIsBackupSyncing(false);
+      }
+    },
+    [session.currentUser?.userId]
+  );
+
+  const recordBackupChange = useCallback(
+    (
+      action: 'CREATE' | 'UPDATE' | 'DELETE',
+      module: string,
+      recordRef: string,
+      summary: string,
+      snapshotData: unknown,
+      datasetOverride?: Partial<FullBackupDataset>
+    ) => {
+      if (datasetOverride) {
+        latestDatasetRef.current = {
+          ...latestDatasetRef.current,
+          ...datasetOverride,
+        };
+      }
+
+      const entry: BackupChangeLogEntry = {
+        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: new Date().toISOString(),
+        action,
+        module,
+        recordRef: recordRef || '-',
+        changedBy: session.currentUser?.userId || 'System',
+        summary,
+        snapshotJson: buildBackupSnapshotJson(snapshotData),
+      };
+
+      const nextLogs = [...pendingBackupLogsRef.current, entry];
+      pendingBackupLogsRef.current = nextLogs;
+      setPendingBackupLogs(nextLogs);
+      saveStoredPendingBackupLogs(nextLogs);
+
+      const cfg = backupConfigRef.current;
+      if (
+        cfg.spreadsheetId &&
+        cfg.autoBackupEnabled &&
+        sessionAutoConsentRef.current &&
+        getGoogleBackupAccessToken()
+      ) {
+        if (autoSyncTimerRef.current) {
+          clearTimeout(autoSyncTimerRef.current);
+        }
+        autoSyncTimerRef.current = setTimeout(() => {
+          executeSheetBackupSync(latestDatasetRef.current);
+        }, 900);
+      }
+    },
+    [executeSheetBackupSync, session.currentUser?.userId]
+  );
+
+  // Google Sheets OAuth listener (keeps token strictly in memory)
+  useEffect(() => {
+    const unsubAuth = initGoogleBackupAuth(
+      (user) => {
+        setGoogleUserEmail(user.email || null);
+        setHasGoogleToken(Boolean(getGoogleBackupAccessToken()));
+      },
+      () => {
+        setHasGoogleToken(false);
+        setSessionAutoConsentGranted(false);
+        sessionAutoConsentRef.current = false;
+      }
+    );
+    const unsubBackupCfg = subscribeToCloudBackupConfig((cfg) => {
+      backupConfigRef.current = cfg;
+      setBackupConfig(cfg);
+    });
+    return () => {
+      unsubAuth();
+      unsubBackupCfg();
+      if (autoSyncTimerRef.current) {
+        clearTimeout(autoSyncTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleGoogleBackupSignIn = async () => {
+    setBackupSyncError(null);
+    const res = await googleBackupSignIn();
+    if (res) {
+      setGoogleUserEmail(res.user.email || null);
+      setHasGoogleToken(true);
+      if (backupConfigRef.current.spreadsheetId) {
+        const nextCfg: GoogleSheetsBackupConfig = {
+          ...backupConfigRef.current,
+          linkedGoogleEmail: res.user.email || backupConfigRef.current.linkedGoogleEmail,
+        };
+        backupConfigRef.current = nextCfg;
+        setBackupConfig(nextCfg);
+        saveBackupConfigToCloud(nextCfg).catch(console.error);
+      }
+    }
+  };
+
+  const handleGoogleBackupDisconnect = async () => {
+    if (autoSyncTimerRef.current) {
+      clearTimeout(autoSyncTimerRef.current);
+    }
+    await googleBackupLogout();
+    setHasGoogleToken(false);
+    setGoogleUserEmail(null);
+    setSessionAutoConsentGranted(false);
+    sessionAutoConsentRef.current = false;
+  };
+
+  const handleCreateBackupSheet = async (customTitle: string) => {
+    const token = getGoogleBackupAccessToken();
+    if (!token) {
+      throw new Error('Please Sign in with Google first.');
+    }
+    setIsBackupSyncing(true);
+    setBackupSyncError(null);
+    try {
+      const created = await createBackupSpreadsheet(token, customTitle);
+      const nextConfig: GoogleSheetsBackupConfig = {
+        spreadsheetId: created.spreadsheetId,
+        spreadsheetUrl: created.spreadsheetUrl,
+        spreadsheetTitle: created.title,
+        autoBackupEnabled: true,
+        linkedGoogleEmail: googleUserEmail || undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      backupConfigRef.current = nextConfig;
+      setBackupConfig(nextConfig);
+      setSessionAutoConsentGranted(true);
+      sessionAutoConsentRef.current = true;
+      await saveBackupConfigToCloud(nextConfig);
+      await executeSheetBackupSync(latestDatasetRef.current, nextConfig);
+      setDownloadSuccessMessage('Google Backup Sheet created & all data saved!');
+      setTimeout(() => setDownloadSuccessMessage(null), 3500);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to create Google Sheet.';
+      setBackupSyncError(msg);
+      throw err;
+    } finally {
+      setIsBackupSyncing(false);
+    }
+  };
+
+  const handleLinkExistingBackupSheet = async (urlOrId: string) => {
+    const token = getGoogleBackupAccessToken();
+    if (!token) {
+      throw new Error('Please Sign in with Google first.');
+    }
+    const id = extractSpreadsheetId(urlOrId);
+    if (!id) {
+      throw new Error('Invalid Google Sheet URL or Spreadsheet ID.');
+    }
+    setBackupSyncError(null);
+    const meta = await fetchSpreadsheetMetadata(id, token);
+    const nextConfig: GoogleSheetsBackupConfig = {
+      ...backupConfigRef.current,
+      spreadsheetId: meta.spreadsheetId,
+      spreadsheetUrl: meta.spreadsheetUrl,
+      spreadsheetTitle: meta.title,
+      autoBackupEnabled: true,
+      linkedGoogleEmail: googleUserEmail || backupConfigRef.current.linkedGoogleEmail,
+      updatedAt: new Date().toISOString(),
+    };
+    backupConfigRef.current = nextConfig;
+    setBackupConfig(nextConfig);
+    await saveBackupConfigToCloud(nextConfig);
+    setDownloadSuccessMessage(`Linked "${meta.title}" — click Sync or Enable Auto-Backup!`);
+    setTimeout(() => setDownloadSuccessMessage(null), 3500);
+  };
+
+  const handleSyncBackupNowConfirmed = async () => {
+    await executeSheetBackupSync(latestDatasetRef.current);
+    setDownloadSuccessMessage('All records backed up to Google Sheets!');
+    setTimeout(() => setDownloadSuccessMessage(null), 3500);
+  };
+
+  const handleConfirmEnableAutoBackup = async () => {
+    const nextConfig: GoogleSheetsBackupConfig = {
+      ...backupConfigRef.current,
+      autoBackupEnabled: true,
+      updatedAt: new Date().toISOString(),
+    };
+    backupConfigRef.current = nextConfig;
+    setBackupConfig(nextConfig);
+    setSessionAutoConsentGranted(true);
+    sessionAutoConsentRef.current = true;
+    await saveBackupConfigToCloud(nextConfig);
+    await executeSheetBackupSync(latestDatasetRef.current, nextConfig);
+    setDownloadSuccessMessage('Auto-Backup enabled & synced to Google Sheets!');
+    setTimeout(() => setDownloadSuccessMessage(null), 3500);
+  };
+
+  const handleDisableAutoBackup = () => {
+    if (autoSyncTimerRef.current) {
+      clearTimeout(autoSyncTimerRef.current);
+    }
+    setSessionAutoConsentGranted(false);
+    sessionAutoConsentRef.current = false;
+    const nextConfig: GoogleSheetsBackupConfig = {
+      ...backupConfigRef.current,
+      autoBackupEnabled: false,
+      updatedAt: new Date().toISOString(),
+    };
+    backupConfigRef.current = nextConfig;
+    setBackupConfig(nextConfig);
+    saveBackupConfigToCloud(nextConfig).catch(console.error);
+  };
+
   // Initialize and subscribe to real-time Cloud Firestore updates
   useEffect(() => {
     initializeAndSeedCloudData();
@@ -284,6 +645,9 @@ export default function App() {
     const unsubTrkCo = subscribeToCloudTruckingCompanies(setTruckingCompanies);
     const unsubMasters = subscribeToCloudMasters(setMasters);
     const unsubKyc = subscribeToCloudKycRecords(setKycRecords);
+    const unsubCustomSi = subscribeToCloudCustomSiRecords(setCustomSiRecords);
+    const unsubDrayages = subscribeToCloudDrayages(setDrayages);
+    const unsubSalaries = subscribeToCloudSalaries(setSalaries);
 
     return () => {
       unsubStatus();
@@ -301,6 +665,9 @@ export default function App() {
       unsubTrkCo();
       unsubMasters();
       unsubKyc();
+      unsubCustomSi();
+      unsubDrayages();
+      unsubSalaries();
     };
   }, []);
 
@@ -351,6 +718,14 @@ export default function App() {
     };
     setSession(updatedSession);
     saveCurrentSession(updatedSession);
+    recordBackupChange(
+      'UPDATE',
+      'Team User',
+      updatedUser.userId,
+      `Password updated for ${updatedUser.userId}`,
+      { id: updatedUser.id, userId: updatedUser.userId, name: updatedUser.name },
+      { users: updatedUsers }
+    );
     setDownloadSuccessMessage('Password changed successfully!');
     setTimeout(() => setDownloadSuccessMessage(null), 3000);
   };
@@ -373,6 +748,15 @@ export default function App() {
       console.error(err);
       setCloudSaveError(`Failed to save user "${newUser.userId}" to database.`);
     });
+    const { password: _pw, ...safeUser } = newUser;
+    recordBackupChange(
+      'CREATE',
+      'Team User',
+      newUser.userId,
+      `Added team account ${newUser.name} (${newUser.role})`,
+      safeUser,
+      { users: updated }
+    );
   };
 
   const handleUpdateUser = (updatedUser: AppUser) => {
@@ -389,13 +773,31 @@ export default function App() {
       setSession(updatedSession);
       saveCurrentSession(updatedSession);
     }
+    const { password: _pw, ...safeUser } = updatedUser;
+    recordBackupChange(
+      'UPDATE',
+      'Team User',
+      updatedUser.userId,
+      `Updated team account ${updatedUser.name} (${updatedUser.role})`,
+      safeUser,
+      { users: updated }
+    );
   };
 
   const handleDeleteUser = (userId: string) => {
+    const target = users.find((u) => u.id === userId);
     const updated = users.filter((u) => u.id !== userId);
     setUsers(updated);
     saveUsers(updated);
     deleteUserFromCloud(userId).catch(console.error);
+    recordBackupChange(
+      'DELETE',
+      'Team User',
+      target?.userId || userId,
+      `Deleted team account ${target?.name || userId}`,
+      { id: userId, userId: target?.userId },
+      { users: updated }
+    );
   };
 
   // Direct PDF Download Handler for Bookings
@@ -553,13 +955,72 @@ export default function App() {
       setInvoices(syncedInvs);
       saveInvoices(syncedInvs);
     }
+
+    // Auto-create or sync Custom & SI record when Custom By is Yokohama Trading
+    let nextCustomSiRecords = customSiRecords;
+    if (booking.customBy === 'YOKOHAMA_TRADING') {
+      const existingCsi =
+        customSiRecords.find((r) => r.bookingId === booking.id) ||
+        customSiRecords.find((r) => r.bookingNumber === booking.bookingNumber);
+      if (!existingCsi) {
+        const newCsi: CustomSiRecord = {
+          id: `csi-${booking.id}`,
+          bookingId: booking.id,
+          bookingNumber: booking.bookingNumber,
+          docReceivedStatus: 'PENDING',
+          customStatus: 'PENDING',
+          blStatus: 'DRAFT S/I PENDING',
+          googleDriveLink: '',
+          remarks: '',
+          createdAt: now,
+          updatedAt: now,
+        };
+        nextCustomSiRecords = [newCsi, ...customSiRecords];
+        setCustomSiRecords(nextCustomSiRecords);
+        saveCustomSiRecords(nextCustomSiRecords);
+        saveCustomSiRecordToCloud(newCsi).catch(console.error);
+      } else if (existingCsi.bookingNumber !== booking.bookingNumber || existingCsi.bookingId !== booking.id) {
+        const syncedCsi: CustomSiRecord = {
+          ...existingCsi,
+          bookingId: booking.id,
+          bookingNumber: booking.bookingNumber,
+          updatedAt: now,
+        };
+        nextCustomSiRecords = customSiRecords.map((r) => (r.id === existingCsi.id ? syncedCsi : r));
+        setCustomSiRecords(nextCustomSiRecords);
+        saveCustomSiRecords(nextCustomSiRecords);
+        saveCustomSiRecordToCloud(syncedCsi).catch(console.error);
+      }
+    }
+
+    recordBackupChange(
+      exists ? 'UPDATE' : 'CREATE',
+      'Bookings',
+      booking.bookingNumber,
+      `${booking.customerCompany} · ${booking.pol || 'Japan'} -> ${booking.pod || ''} (CY Cut: ${booking.cyCutDate || '—'})`,
+      booking,
+      {
+        bookings: updated,
+        invoices: invsChanged ? syncedInvs : invoices,
+        customSiRecords: nextCustomSiRecords,
+      }
+    );
   };
 
   const handleDeleteBooking = (id: string) => {
+    const target = bookings.find((b) => b.id === id);
     const updated = bookings.filter((b) => b.id !== id);
     setBookings(updated);
     saveBookings(updated);
     deleteBookingFromCloud(id).catch(console.error);
+    recordBackupChange(
+      'DELETE',
+      'Bookings',
+      target?.bookingNumber || id,
+      `Deleted booking ${target?.bookingNumber || id} (${target?.customerCompany || ''})`,
+      target || { id },
+      { bookings: updated }
+    );
   };
 
   const handleDuplicateBooking = (booking: BookingConfirmation) => {
@@ -577,6 +1038,14 @@ export default function App() {
     setBookings(updated);
     saveBookings(updated);
     saveBookingToCloud(duplicated).catch(console.error);
+    recordBackupChange(
+      'CREATE',
+      'Bookings',
+      duplicated.bookingNumber,
+      `Duplicated booking from ${booking.bookingNumber} for ${duplicated.customerCompany}`,
+      duplicated,
+      { bookings: updated }
+    );
   };
 
   const handleViewBooking = (booking: BookingConfirmation) => {
@@ -601,13 +1070,30 @@ export default function App() {
     setQuotations(updated);
     saveQuotations(updated);
     saveQuotationToCloud(quotation).catch(console.error);
+    recordBackupChange(
+      exists ? 'UPDATE' : 'CREATE',
+      'Quotations',
+      quotation.quotationNo,
+      `${quotation.shippingCompany || 'Quote'} · ${quotation.portFrom} -> ${quotation.portTo} (¥${Math.round(quotation.totalSellingJpy || 0).toLocaleString()})`,
+      quotation,
+      { quotations: updated }
+    );
   };
 
   const handleDeleteQuotation = (id: string) => {
+    const target = quotations.find((q) => q.id === id);
     const updated = quotations.filter((q) => q.id !== id);
     setQuotations(updated);
     saveQuotations(updated);
     deleteQuotationFromCloud(id).catch(console.error);
+    recordBackupChange(
+      'DELETE',
+      'Quotations',
+      target?.quotationNo || id,
+      `Deleted quotation ${target?.quotationNo || id}`,
+      target || { id },
+      { quotations: updated }
+    );
   };
 
   const handleViewQuotation = (quotation: Quotation) => {
@@ -699,6 +1185,7 @@ export default function App() {
       blNo: normalized.blNo,
     };
 
+    let nextBookingsAfterInv = bookings;
     if (normalized.blNo || normalized.shipmentNo) {
       let bkChanged = false;
       const syncedBk = bookings.map((b) => {
@@ -726,17 +1213,36 @@ export default function App() {
         return b;
       });
       if (bkChanged) {
+        nextBookingsAfterInv = syncedBk;
         setBookings(syncedBk);
         saveBookings(syncedBk);
       }
     }
+
+    recordBackupChange(
+      exists ? 'UPDATE' : 'CREATE',
+      'Freight Invoices',
+      normalized.invoiceNo,
+      `${normalized.customerName} · ${fin.currency} ${fin.totalAmount} · ${fin.displayStatus}`,
+      normalized,
+      { invoices: updated, bookings: nextBookingsAfterInv }
+    );
   };
 
   const handleDeleteInvoice = (id: string) => {
+    const target = invoices.find((i) => i.id === id);
     const updated = invoices.filter((i) => i.id !== id);
     setInvoices(updated);
     saveInvoices(updated);
     deleteInvoiceFromCloud(id).catch(console.error);
+    recordBackupChange(
+      'DELETE',
+      'Freight Invoices',
+      target?.invoiceNo || id,
+      `Deleted invoice ${target?.invoiceNo || id} (${target?.customerName || ''})`,
+      target || { id },
+      { invoices: updated }
+    );
   };
 
   const handleDuplicateInvoice = (invoice: FreightInvoice) => {
@@ -762,6 +1268,14 @@ export default function App() {
     setInvoices(updated);
     saveInvoices(updated);
     saveInvoiceToCloud(duplicated).catch(console.error);
+    recordBackupChange(
+      'CREATE',
+      'Freight Invoices',
+      duplicated.invoiceNo,
+      `Duplicated invoice from ${invoice.invoiceNo} for ${duplicated.customerName}`,
+      duplicated,
+      { invoices: updated }
+    );
   };
 
   const handleToggleInvoiceStatus = (id: string) => {
@@ -804,6 +1318,15 @@ export default function App() {
     saveInvoices(updated);
     if (changedInvoice) {
       saveInvoiceToCloud(changedInvoice).catch(console.error);
+      const savedInv = changedInvoice as FreightInvoice;
+      recordBackupChange(
+        'UPDATE',
+        'Freight Invoices',
+        savedInv.invoiceNo,
+        `Marked invoice ${savedInv.invoiceNo} as ${savedInv.status}`,
+        savedInv,
+        { invoices: updated }
+      );
     }
   };
 
@@ -845,13 +1368,30 @@ export default function App() {
     setCustomers(updated);
     saveCustomers(updated);
     saveCustomerToCloud(customer).catch(console.error);
+    recordBackupChange(
+      exists ? 'UPDATE' : 'CREATE',
+      'Customers',
+      customer.name,
+      `${customer.name} · ${customer.tel || customer.email || ''}`,
+      customer,
+      { customers: updated }
+    );
   };
 
   const handleDeleteCustomer = (id: string) => {
+    const target = customers.find((c) => c.id === id);
     const updated = customers.filter((c) => c.id !== id);
     setCustomers(updated);
     saveCustomers(updated);
     deleteCustomerFromCloud(id).catch(console.error);
+    recordBackupChange(
+      'DELETE',
+      'Customers',
+      target?.name || id,
+      `Deleted customer ${target?.name || id}`,
+      target || { id },
+      { customers: updated }
+    );
   };
 
   // --- Stock CRUD (Module 3) ---
@@ -913,23 +1453,138 @@ export default function App() {
     setMasters(newMasters);
     saveMasters(newMasters);
     saveMastersToCloud(newMasters).catch(console.error);
+    recordBackupChange(
+      'UPDATE',
+      'Master Data',
+      'logistics_masters',
+      `Lines: ${newMasters.shippingCompanies.length}, POL: ${newMasters.portNames.length}, POD: ${newMasters.destinations.length}, FPOD: ${newMasters.finalDestinations.length}`,
+      newMasters,
+      { masters: newMasters }
+    );
   };
 
   // --- Dedicated KYC Record Handlers ---
   const handleSaveKycRecord = async (record: KycRecord) => {
-    const updated = kycRecords.some((r) => r.id === record.id)
+    const exists = kycRecords.some((r) => r.id === record.id);
+    const updated = exists
       ? kycRecords.map((r) => (r.id === record.id ? record : r))
       : [record, ...kycRecords];
     setKycRecords(updated);
     saveKycRecords(updated);
     await saveKycRecordToCloud(record);
+    recordBackupChange(
+      exists ? 'UPDATE' : 'CREATE',
+      'KYC Records',
+      record.kycNumber || record.id,
+      `${record.customerCompany} · Status: ${record.status}`,
+      record,
+      { kycRecords: updated }
+    );
   };
 
   const handleDeleteKycRecord = async (recordId: string) => {
+    const target = kycRecords.find((r) => r.id === recordId);
     const updated = kycRecords.filter((r) => r.id !== recordId);
     setKycRecords(updated);
     saveKycRecords(updated);
     await deleteKycRecordFromCloud(recordId);
+    recordBackupChange(
+      'DELETE',
+      'KYC Records',
+      target?.kycNumber || recordId,
+      `Deleted KYC ${target?.kycNumber || recordId}`,
+      target || { id: recordId },
+      { kycRecords: updated }
+    );
+  };
+
+  // --- Custom & SI Handlers ---
+  const handleSaveCustomSiRecord = (record: CustomSiRecord) => {
+    const exists = customSiRecords.some((r) => r.id === record.id);
+    const updated = exists
+      ? customSiRecords.map((r) => (r.id === record.id ? record : r))
+      : [record, ...customSiRecords];
+    setCustomSiRecords(updated);
+    saveCustomSiRecords(updated);
+    saveCustomSiRecordToCloud(record).catch(console.error);
+    recordBackupChange(
+      exists ? 'UPDATE' : 'CREATE',
+      'Custom & SI',
+      record.bookingNumber,
+      `Docs: ${record.docReceivedStatus} · Custom: ${record.customStatus} · BL: ${record.blStatus}`,
+      record,
+      { customSiRecords: updated }
+    );
+  };
+
+  // --- Drayage CRUD Handlers ---
+  const handleSaveDrayage = (record: DrayageRecord) => {
+    const exists = drayages.some((d) => d.id === record.id);
+    const updated = exists
+      ? drayages.map((d) => (d.id === record.id ? record : d))
+      : [record, ...drayages];
+    setDrayages(updated);
+    saveDrayages(updated);
+    saveDrayageToCloud(record).catch(console.error);
+    recordBackupChange(
+      exists ? 'UPDATE' : 'CREATE',
+      'Drayage',
+      record.drayageNo,
+      `${record.customerCompany} · ${record.bookingNo} · ${record.status}`,
+      record,
+      { drayages: updated }
+    );
+  };
+
+  const handleDeleteDrayage = (id: string) => {
+    const target = drayages.find((d) => d.id === id);
+    const updated = drayages.filter((d) => d.id !== id);
+    setDrayages(updated);
+    saveDrayages(updated);
+    deleteDrayageFromCloud(id).catch(console.error);
+    recordBackupChange(
+      'DELETE',
+      'Drayage',
+      target?.drayageNo || id,
+      `Deleted drayage ${target?.drayageNo || id}`,
+      target || { id },
+      { drayages: updated }
+    );
+  };
+
+  // --- Salary CRUD Handlers ---
+  const handleSaveSalary = (record: SalaryRecord) => {
+    const exists = salaries.some((s) => s.id === record.id);
+    const updated = exists
+      ? salaries.map((s) => (s.id === record.id ? record : s))
+      : [record, ...salaries];
+    setSalaries(updated);
+    saveSalaries(updated);
+    saveSalaryToCloud(record).catch(console.error);
+    recordBackupChange(
+      exists ? 'UPDATE' : 'CREATE',
+      'Salary Payroll',
+      `${record.employeeCode} (${record.salaryMonth})`,
+      `${record.employeeName} · Net ¥${(record.netSalaryJpy || 0).toLocaleString()} · ${record.status}`,
+      record,
+      { salaries: updated }
+    );
+  };
+
+  const handleDeleteSalary = (id: string) => {
+    const target = salaries.find((s) => s.id === id);
+    const updated = salaries.filter((s) => s.id !== id);
+    setSalaries(updated);
+    saveSalaries(updated);
+    deleteSalaryFromCloud(id).catch(console.error);
+    recordBackupChange(
+      'DELETE',
+      'Salary Payroll',
+      target ? `${target.employeeCode} (${target.salaryMonth})` : id,
+      `Deleted salary record ${target?.employeeName || id}`,
+      target || { id },
+      { salaries: updated }
+    );
   };
 
   // Company Profile save
@@ -937,6 +1592,14 @@ export default function App() {
     setCompany(updated);
     saveCompanyProfile(updated);
     saveCompanyProfileToCloud(updated).catch(console.error);
+    recordBackupChange(
+      'UPDATE',
+      'Company Profile',
+      updated.companyNameEn,
+      `Updated company profile & bank details`,
+      updated,
+      { company: updated }
+    );
   };
 
   // Reset to default sample records
@@ -948,6 +1611,9 @@ export default function App() {
     setQuotations(getQuotations());
     setCustomers(getCustomers());
     setKycRecords(getKycRecords());
+    setCustomSiRecords(getCustomSiRecords());
+    setDrayages(getDrayages());
+    setSalaries(getSalaries());
     setStocks(getStocks());
     setTruckingSheets(getTruckingSheets());
     setTruckingCompanies(getTruckingCompanies());
@@ -962,19 +1628,30 @@ export default function App() {
 
   if (!session.isAuthenticated || !session.currentUser) {
     return (
-      <LoginPage
-        users={users}
-        onLoginSuccess={handleLoginSuccess}
-        companyName=""
-        language={language}
-        onToggleLanguage={handleToggleLanguage}
-      />
+      <>
+        <LoginPage
+          users={users}
+          onLoginSuccess={handleLoginSuccess}
+          companyName=""
+          language={language}
+          onToggleLanguage={handleToggleLanguage}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
   const isAdmin = session.currentUser.role === 'ADMIN';
   const effectivePerms = getEffectivePermissions(session.currentUser);
   const plSummary = computeOverallProfitLossSummary(quotations, invoices);
+  const customSiPendingCount = bookings.filter((b) => {
+    if (b.customBy !== 'YOKOHAMA_TRADING') return false;
+    const rec =
+      customSiRecords.find((r) => r.bookingId === b.id) ||
+      customSiRecords.find((r) => r.bookingNumber === b.bookingNumber);
+    return !rec || rec.docReceivedStatus !== 'DONE';
+  }).length;
+  const yokohamaCustomAlerts = getYokohamaCustomUrgentAlerts(bookings, customSiRecords);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
@@ -986,16 +1663,26 @@ export default function App() {
         language={language}
         cloudStatus={cloudStatus}
         urgentCustomerCount={plSummary.urgentCustomerCount}
+        customSiPendingCount={customSiPendingCount}
+        sheetBackupLinked={Boolean(backupConfig.spreadsheetId)}
+        sheetBackupActive={Boolean(
+          backupConfig.spreadsheetId &&
+            hasGoogleToken &&
+            backupConfig.autoBackupEnabled &&
+            sessionAutoConsentGranted
+        )}
+        sheetBackupPendingCount={pendingBackupLogs.length}
         onToggleLanguage={handleToggleLanguage}
         onOpenSettings={() => isAdmin && setIsSettingsOpen(true)}
         onOpenChangePassword={() => setIsChangePasswordOpen(true)}
+        onOpenGoogleSheetsBackup={() => setIsBackupModalOpen(true)}
         onExportAllExcel={handleExportAllExcel}
         onLogout={handleLogout}
       />
 
       {/* Download / Save Toast Notification */}
       {downloadSuccessMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-xl flex items-center gap-2 text-xs font-bold animate-bounce">
+        <div className="fixed top-20 right-6 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-xl flex items-center gap-2 text-xs font-bold">
           <Check className="w-4 h-4 text-white" />
           <span>{downloadSuccessMessage}</span>
         </div>
@@ -1020,114 +1707,73 @@ export default function App() {
       )}
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-24 sm:pb-8">
-        {/* Navigation Tabs for Mobile (Horizontally Scrollable & Permission-Filtered) */}
-        <div className="flex lg:hidden items-center gap-1.5 bg-white border border-slate-200 rounded-xl p-1.5 mb-4 overflow-x-auto shadow-xs scrollbar-none">
-          {canAccessTab(session.currentUser, 'dashboard') && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('dashboard')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'dashboard' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Overview
-            </button>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-6">
+
+        {/* Global 1-Day-Before-CY-Cut Alert for Custom By: Yokohama Trading */}
+        {yokohamaCustomAlerts.length > 0 &&
+          (canAccessTab(session.currentUser, 'customSi') ||
+            canAccessTab(session.currentUser, 'bookings')) && (
+            <div className="mb-4 bg-rose-50 border border-rose-300 rounded-xl p-3.5 shadow-2xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 text-rose-950 min-w-0">
+                  <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-bold text-rose-900">
+                      Urgent Custom Clearance Alert — Yokohama Trading ({yokohamaCustomAlerts.length})
+                    </div>
+                    <p className="text-xs text-rose-800 mt-0.5">
+                      Custom clearance is still pending 1 day before or past CY Cut Date:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {yokohamaCustomAlerts.slice(0, 5).map((al) => (
+                        <span
+                          key={al.booking.id}
+                          className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white border border-rose-200 text-[11px] font-medium text-slate-800 tabular-nums"
+                        >
+                          <span className="font-mono font-bold text-sky-900">
+                            {al.booking.bookingNumber}
+                          </span>
+                          <span className="text-slate-400">·</span>
+                          <span className="truncate max-w-[140px]">
+                            {al.booking.customerCompany}
+                          </span>
+                          <span className="text-slate-400">·</span>
+                          <span className="font-mono text-rose-700 font-bold">
+                            CY {al.booking.cyCutDate} ({al.label})
+                          </span>
+                        </span>
+                      ))}
+                      {yokohamaCustomAlerts.length > 5 && (
+                        <span className="inline-flex items-center px-2 py-1 rounded-md bg-rose-100 text-rose-900 text-[11px] font-bold">
+                          +{yokohamaCustomAlerts.length - 5} more
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {canAccessTab(session.currentUser, 'customSi') && activeTab !== 'customSi' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('customSi')}
+                      className="px-3 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      Open Custom &amp; SI
+                    </button>
+                  )}
+                  {canAccessTab(session.currentUser, 'bookings') && activeTab !== 'bookings' && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('bookings')}
+                      className="px-3 py-1.5 text-xs font-bold bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 rounded-lg whitespace-nowrap shrink-0"
+                    >
+                      View Bookings
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
           )}
-          {canAccessTab(session.currentUser, 'bookings') && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('bookings')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'bookings' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Bookings ({bookings.length})
-            </button>
-          )}
-          {canAccessTab(session.currentUser, 'quotations') && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('quotations')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'quotations' ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Quotations ({quotations.length})
-            </button>
-          )}
-          {canAccessTab(session.currentUser, 'invoices') && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('invoices')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'invoices' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Invoices ({invoices.length})
-            </button>
-          )}
-          {canAccessTab(session.currentUser, 'customerPayments') && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('customerPayments')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap flex items-center gap-1 ${
-                activeTab === 'customerPayments' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <span>Cust. Pay</span>
-              {plSummary.urgentCustomerCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px]">
-                  {plSummary.urgentCustomerCount}
-                </span>
-              )}
-            </button>
-          )}
-          {canAccessTab(session.currentUser, 'customers') && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('customers')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'customers' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Customers ({customers.length})
-            </button>
-          )}
-          {canAccessTab(session.currentUser, 'kyc') && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('kyc')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'kyc' ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              KYC ({kycRecords.length})
-            </button>
-          )}
-          {canAccessTab(session.currentUser, 'masters') && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('masters')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'masters' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Masters
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('admin')}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                activeTab === 'admin' ? 'bg-sky-700 text-white' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              Team
-            </button>
-          )}
-        </div>
 
         {/* VIEW: OVERVIEW DASHBOARD */}
         {activeTab === 'dashboard' && canAccessTab(session.currentUser, 'dashboard') && (
@@ -1211,11 +1857,8 @@ export default function App() {
 
                 {/* Cloud Firestore Live Status Indicator */}
                 <div className="pt-2 flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center gap-2 bg-emerald-950/80 border border-emerald-500/50 px-3 py-1 rounded-xl text-emerald-300 text-xs font-semibold shadow-xs">
-                    <span className="relative flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                    </span>
+                  <div className="inline-flex items-center gap-2 bg-emerald-950/80 border border-emerald-500/50 px-3 py-1 rounded-lg text-emerald-300 text-xs font-semibold shadow-xs">
+                    <span className="inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
                     <Cloud className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Cloud Sync: <strong className="text-white">Active</strong></span>
                   </div>
@@ -1332,7 +1975,12 @@ export default function App() {
                   </div>
 
                   <div className="divide-y divide-slate-100 mt-2">
-                    {bookings.slice(0, 4).map((b) => (
+                    {[...bookings]
+                      .sort((a, b) =>
+                        compareCyCutDatesDesc(a.cyCutDate, b.cyCutDate, a.date, b.date)
+                      )
+                      .slice(0, 4)
+                      .map((b) => (
                       <div
                         key={b.id}
                         className="py-3 flex items-center justify-between hover:bg-slate-50/70 px-2 rounded-lg transition-colors"
@@ -1548,6 +2196,7 @@ export default function App() {
             <BookingList
               bookings={bookings}
               invoices={invoices}
+              customSiRecords={customSiRecords}
               language={language}
               canExportExcel={effectivePerms.canExportExcel}
               onView={handleViewBooking}
@@ -1558,12 +2207,52 @@ export default function App() {
               onDownloadPdf={handleDirectDownloadBooking}
               onSendCustomer={handleSendBooking}
               onPrintKyc={handleOpenKycModal}
+              onOpenCustomSi={
+                canAccessTab(session.currentUser, 'customSi')
+                  ? () => setActiveTab('customSi')
+                  : undefined
+              }
               onCreateNew={() => {
                 setEditingBooking(null);
                 setIsBookingModalOpen(true);
               }}
             />
           </div>
+        )}
+
+        {/* VIEW: CUSTOM & SI */}
+        {activeTab === 'customSi' && canAccessTab(session.currentUser, 'customSi') && (
+          <CustomSiManagement
+            bookings={bookings}
+            customSiRecords={customSiRecords}
+            canExportExcel={effectivePerms.canExportExcel}
+            onSaveCustomSiRecord={handleSaveCustomSiRecord}
+          />
+        )}
+
+        {/* VIEW: DRAYAGE */}
+        {activeTab === 'drayage' && canAccessTab(session.currentUser, 'drayage') && (
+          <DrayageManagement
+            drayages={drayages}
+            bookings={bookings}
+            truckingCompanies={truckingCompanies}
+            company={company}
+            canExportExcel={effectivePerms.canExportExcel}
+            onSaveDrayage={handleSaveDrayage}
+            onDeleteDrayage={handleDeleteDrayage}
+          />
+        )}
+
+        {/* VIEW: SALARY */}
+        {activeTab === 'salary' && canAccessTab(session.currentUser, 'salary') && (
+          <SalaryManagement
+            salaries={salaries}
+            users={users}
+            company={company}
+            canExportExcel={effectivePerms.canExportExcel}
+            onSaveSalary={handleSaveSalary}
+            onDeleteSalary={handleDeleteSalary}
+          />
         )}
 
         {/* VIEW: STANDALONE FREIGHT QUOTATIONS */}
@@ -1674,7 +2363,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-200 bg-white py-6 mt-12 text-xs text-slate-500">
+      <footer className="border-t border-slate-200 bg-white pt-6 pb-24 lg:pb-6 mt-8 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2 flex-wrap justify-center sm:justify-start">
             <span className="font-semibold text-slate-700">Freight Operations &amp; Accounting Suite</span>
@@ -1683,6 +2372,14 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-4 sm:gap-6 flex-wrap justify-center">
+            <button
+              type="button"
+              onClick={() => setIsBackupModalOpen(true)}
+              className="hover:text-slate-900 transition-colors flex items-center gap-1 font-semibold text-sky-800"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-sky-600" />
+              Google Sheets Backup
+            </button>
             {effectivePerms.canExportExcel && (
               <button
                 type="button"
@@ -1723,6 +2420,7 @@ export default function App() {
         }}
         onSave={handleSaveBooking}
         initialData={editingBooking}
+        existingBookings={bookings}
         customers={customers}
         shippers={shippers}
         consignees={consignees}
@@ -1857,6 +2555,27 @@ export default function App() {
         onConfirmPasswordChange={handleChangeOwnPassword}
       />
 
+      {/* 9. Google Sheets Live Data Backup Modal (One-Way Backup Only) */}
+      <GoogleSheetsBackupModal
+        isOpen={isBackupModalOpen}
+        onClose={() => setIsBackupModalOpen(false)}
+        config={backupConfig}
+        dataset={latestDatasetRef.current}
+        googleEmail={googleUserEmail}
+        hasActiveToken={hasGoogleToken}
+        isSyncing={isBackupSyncing}
+        syncError={backupSyncError}
+        pendingLogs={pendingBackupLogs}
+        sessionAutoConsentGranted={sessionAutoConsentGranted}
+        onGoogleSignIn={handleGoogleBackupSignIn}
+        onGoogleDisconnect={handleGoogleBackupDisconnect}
+        onCreateBackupSheet={handleCreateBackupSheet}
+        onLinkExistingSheet={handleLinkExistingBackupSheet}
+        onSyncNowConfirmed={handleSyncBackupNowConfirmed}
+        onConfirmEnableAutoBackup={handleConfirmEnableAutoBackup}
+        onDisableAutoBackup={handleDisableAutoBackup}
+      />
+
       {/* Hidden offscreen containers for direct table-row PDF downloads */}
       <div
         style={{
@@ -1892,6 +2611,31 @@ export default function App() {
           />
         )}
       </div>
+
+      {/* Mobile Thumb-Zone Bottom Navigation Bar & Modules Drawer */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        currentUser={session.currentUser}
+        urgentCustomerCount={plSummary.urgentCustomerCount}
+        customSiPendingCount={customSiPendingCount}
+        sheetBackupLinked={Boolean(backupConfig.spreadsheetId)}
+        sheetBackupActive={Boolean(
+          backupConfig.spreadsheetId &&
+            hasGoogleToken &&
+            backupConfig.autoBackupEnabled &&
+            sessionAutoConsentGranted
+        )}
+        sheetBackupPendingCount={pendingBackupLogs.length}
+        onOpenSettings={() => isAdmin && setIsSettingsOpen(true)}
+        onOpenChangePassword={() => setIsChangePasswordOpen(true)}
+        onOpenGoogleSheetsBackup={() => setIsBackupModalOpen(true)}
+        onExportAllExcel={handleExportAllExcel}
+        onLogout={handleLogout}
+      />
+
+      {/* Offline Status Indicator */}
+      <OfflineIndicator />
     </div>
   );
 }

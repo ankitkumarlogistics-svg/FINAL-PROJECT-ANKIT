@@ -83,13 +83,13 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   // Internal Overall Selling, Actual Cost, Profit/Loss & Payment Collection KPIs across all invoices
   const plTotals = useMemo(() => {
     let totalSelling = 0;
+    let costedSelling = 0;
     let totalActualCost = 0;
     let totalProfit = 0;
     let totalLoss = 0;
     let profitCount = 0;
     let lossCount = 0;
     let costedCount = 0;
-
     let totalReceived = 0;
     let totalPending = 0;
     let overdueBalance = 0;
@@ -100,6 +100,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
 
     let usdCount = 0;
     let totalSellingUsd = 0;
+    let costedSellingUsd = 0;
     let totalActualCostUsd = 0;
     let totalProfitUsd = 0;
     let totalLossUsd = 0;
@@ -115,23 +116,29 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       if (pl.isUsdInvoice) {
         usdCount += 1;
         totalSellingUsd += pl.sellingUsd;
-        totalActualCostUsd += pl.actualCostUsd;
-        if (pl.netProfitLossUsd >= 0) {
-          totalProfitUsd += pl.netProfitLossUsd;
-          profitCount += 1;
-        } else {
-          totalLossUsd += Math.abs(pl.netProfitLossUsd);
-          lossCount += 1;
+        if (pl.hasCostEntered) {
+          costedSellingUsd += pl.sellingUsd;
+          totalActualCostUsd += pl.actualCostUsd;
+          if (pl.netProfitLossUsd >= 0) {
+            totalProfitUsd += pl.netProfitLossUsd;
+            profitCount += 1;
+          } else {
+            totalLossUsd += Math.abs(pl.netProfitLossUsd);
+            lossCount += 1;
+          }
         }
       } else {
         totalSelling += pl.sellingJpy;
-        totalActualCost += pl.actualCostJpy;
-        if (pl.netProfitLossJpy >= 0) {
-          totalProfit += pl.netProfitLossJpy;
-          profitCount += 1;
-        } else {
-          totalLoss += Math.abs(pl.netProfitLossJpy);
-          lossCount += 1;
+        if (pl.hasCostEntered) {
+          costedSelling += pl.sellingJpy;
+          totalActualCost += pl.actualCostJpy;
+          if (pl.netProfitLossJpy >= 0) {
+            totalProfit += pl.netProfitLossJpy;
+            profitCount += 1;
+          } else {
+            totalLoss += Math.abs(pl.netProfitLossJpy);
+            lossCount += 1;
+          }
         }
       }
       if (pl.hasCostEntered) costedCount += 1;
@@ -158,15 +165,28 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       }
     });
 
-    const netProfitLoss = totalSelling - totalActualCost;
-    const netProfitLossUsd = roundUsd(totalSellingUsd - totalActualCostUsd);
+    const netProfitLoss = costedSelling - totalActualCost;
+    const netProfitLossUsd = roundUsd(costedSellingUsd - totalActualCostUsd);
     const marginPct =
-      totalSelling > 0 ? Math.round((netProfitLoss / totalSelling) * 1000) / 10 : 0;
+      costedSelling > 0
+        ? Math.round((netProfitLoss / costedSelling) * 1000) / 10
+        : totalActualCost > 0
+        ? -100
+        : costedSellingUsd > 0
+        ? Math.round((netProfitLossUsd / costedSellingUsd) * 1000) / 10
+        : totalActualCostUsd > 0
+        ? -100
+        : 0;
     const collectionRatePct =
-      totalSelling > 0 ? Math.round((totalReceived / totalSelling) * 1000) / 10 : 0;
+      totalSelling > 0
+        ? Math.round((totalReceived / totalSelling) * 1000) / 10
+        : totalSellingUsd > 0
+        ? Math.round((totalReceivedUsd / totalSellingUsd) * 1000) / 10
+        : 0;
 
     return {
       totalSelling,
+      costedSelling,
       totalActualCost,
       totalProfit,
       totalLoss,
@@ -185,6 +205,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       collectionRatePct,
       usdCount,
       totalSellingUsd: roundUsd(totalSellingUsd),
+      costedSellingUsd: roundUsd(costedSellingUsd),
       totalActualCostUsd: roundUsd(totalActualCostUsd),
       totalProfitUsd: roundUsd(totalProfitUsd),
       totalLossUsd: roundUsd(totalLossUsd),
@@ -401,48 +422,75 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             </div>
           </div>
 
-          <div
-            className={`border-2 rounded-xl p-3 ${
-              plTotals.netProfitLoss >= 0
-                ? 'bg-emerald-50/80 border-emerald-400'
-                : 'bg-rose-50 border-rose-400'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span
-                className={`text-[10.5px] font-extrabold uppercase ${
-                  plTotals.netProfitLoss >= 0 ? 'text-emerald-900' : 'text-rose-900'
-                }`}
-              >
-                Overall Net {plTotals.netProfitLoss >= 0 ? 'Profit' : 'Loss'}
-              </span>
-              {plTotals.netProfitLoss >= 0 ? (
-                <TrendingUp className="w-4 h-4 text-emerald-700" />
-              ) : (
-                <TrendingDown className="w-4 h-4 text-rose-700" />
-              )}
-            </div>
-            <div
-              className={`mt-1 text-lg sm:text-xl font-mono font-extrabold tabular-nums ${
-                plTotals.netProfitLoss >= 0 ? 'text-emerald-800' : 'text-rose-700'
-              }`}
-            >
-              {plTotals.netProfitLoss >= 0 ? '+' : '-'}¥{Math.abs(plTotals.netProfitLoss).toLocaleString()}
-            </div>
-            {plTotals.usdCount > 0 && (
+          {(() => {
+            const hasHeadlineLoss =
+              plTotals.netProfitLoss < 0 ||
+              (plTotals.netProfitLoss === 0 &&
+                plTotals.costedSelling === 0 &&
+                plTotals.netProfitLossUsd < 0);
+            const isUsdPrimary =
+              plTotals.costedSelling === 0 &&
+              plTotals.totalActualCost === 0 &&
+              plTotals.usdCount > 0;
+            return (
               <div
-                className={`text-xs font-mono font-extrabold tabular-nums ${
-                  plTotals.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                className={`border-2 rounded-xl p-3 ${
+                  !hasHeadlineLoss
+                    ? 'bg-emerald-50/80 border-emerald-400'
+                    : 'bg-rose-50 border-rose-400'
                 }`}
               >
-                + {plTotals.netProfitLossUsd >= 0 ? '+' : '-'}
-                {formatInvoiceAmount(Math.abs(plTotals.netProfitLossUsd), 'USD')} USD
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`text-[10.5px] font-extrabold uppercase ${
+                      !hasHeadlineLoss ? 'text-emerald-900' : 'text-rose-900'
+                    }`}
+                  >
+                    Overall Net {!hasHeadlineLoss ? 'Profit' : 'Loss'}
+                  </span>
+                  {!hasHeadlineLoss ? (
+                    <TrendingUp className="w-4 h-4 text-emerald-700" />
+                  ) : (
+                    <TrendingDown className="w-4 h-4 text-rose-700" />
+                  )}
+                </div>
+                {isUsdPrimary ? (
+                  <div
+                    className={`mt-1 text-lg sm:text-xl font-mono font-extrabold tabular-nums ${
+                      plTotals.netProfitLossUsd >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                    }`}
+                  >
+                    {plTotals.netProfitLossUsd >= 0 ? '+' : '-'}
+                    {formatInvoiceAmount(Math.abs(plTotals.netProfitLossUsd), 'USD')} USD
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      className={`mt-1 text-lg sm:text-xl font-mono font-extrabold tabular-nums ${
+                        plTotals.netProfitLoss >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                      }`}
+                    >
+                      {plTotals.netProfitLoss >= 0 ? '+' : '-'}¥
+                      {Math.abs(plTotals.netProfitLoss).toLocaleString()}
+                    </div>
+                    {plTotals.usdCount > 0 && (
+                      <div
+                        className={`text-xs font-mono font-extrabold tabular-nums ${
+                          plTotals.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        USD: {plTotals.netProfitLossUsd >= 0 ? '+' : '-'}
+                        {formatInvoiceAmount(Math.abs(plTotals.netProfitLossUsd), 'USD')}
+                      </div>
+                    )}
+                  </>
+                )}
+                <div className="text-[10.5px] font-semibold text-slate-600 mt-0.5">
+                  Net Margin: {plTotals.marginPct}% · {plTotals.costedCount} costed
+                </div>
               </div>
-            )}
-            <div className="text-[10.5px] font-semibold text-slate-600 mt-0.5">
-              Net Margin: {plTotals.marginPct}%
-            </div>
-          </div>
+            );
+          })()}
         </div>
 
         {/* Received Payment & Overdue Payment Breakdown Strip */}
@@ -538,7 +586,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                   <button
                     type="button"
                     onClick={() => setSearchTerm('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors"
                     title={t.clearSearch || 'Clear search'}
                   >
                     <X className="w-3.5 h-3.5" />
@@ -614,7 +662,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             </span>
 
             {isFilteringActive && (
-              <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-900 px-2 py-0.5 rounded-full text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-900 px-2 py-0.5 rounded-md text-[11px] font-semibold">
                 <span>Active Filter</span>
                 <button
                   type="button"
@@ -700,7 +748,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                     <button
                       type="button"
                       onClick={() => onToggleStatus(inv.id)}
-                      className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition-transform active:scale-95 shrink-0 ${
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition-transform active:scale-95 shrink-0 whitespace-nowrap ${
                         fin.displayStatus === 'Paid'
                           ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
                           : fin.displayStatus === 'Overdue'
@@ -783,16 +831,20 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                     </div>
                     <div className="text-right">
                       <div className="text-slate-500 font-semibold">
-                        {pl.hasCostEntered ? (pl.isProfit ? 'Profit' : 'Loss') : 'Cost Pending'}
+                        {pl.hasCostEntered ? (pl.isLoss ? 'Loss' : 'Profit') : 'Cost Pending'}
                       </div>
-                      <div
-                        className={`font-mono font-extrabold ${
-                          pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
-                        }`}
-                      >
-                        {pl.netProfitLossAmount >= 0 ? '+' : '-'}
-                        {formatInvoiceAmount(Math.abs(pl.netProfitLossAmount), pl.currency)}
-                      </div>
+                      {pl.hasCostEntered ? (
+                        <div
+                          className={`font-mono font-extrabold ${
+                            pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
+                          }`}
+                        >
+                          {pl.netProfitLossAmount >= 0 ? '+' : '-'}
+                          {formatInvoiceAmount(Math.abs(pl.netProfitLossAmount), pl.currency)}
+                        </div>
+                      ) : (
+                        <div className="font-mono font-semibold text-slate-400">—</div>
+                      )}
                     </div>
                   </div>
                   )}
@@ -882,7 +934,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-100/75 text-slate-700 border-b border-slate-200">
+                <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
                   <th className="py-3 px-3 w-8">
                     <input
                       type="checkbox"

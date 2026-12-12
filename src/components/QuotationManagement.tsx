@@ -147,7 +147,7 @@ export const QuotationManagement: React.FC<QuotationManagementProps> = ({
               setEditingQuotation(null);
               setIsFormOpen(true);
             }}
-            className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-xs"
+            className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-xs whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>New Quotation</span>
@@ -315,7 +315,7 @@ export const QuotationManagement: React.FC<QuotationManagementProps> = ({
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-100/80 text-slate-700 border-b border-slate-200">
+                  <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
                     <th className="py-3 px-3 font-bold">Quotation No</th>
                     <th className="py-3 px-3 font-bold">Route &amp; Shipping Line</th>
                     <th className="py-3 px-3 font-bold">CY Open / Cut · ETD / ETA</th>

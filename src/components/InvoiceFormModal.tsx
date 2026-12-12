@@ -441,14 +441,25 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
   const liveSellingJpy = Math.max(0, Math.round(formData.grandTotalJpy || 0));
   const liveSellingUsd = roundUsd(Math.max(0, formData.grandTotalUsd || 0));
-  const liveNetProfitLossJpy = liveSellingJpy - resolvedActualCostJpy;
-  const liveNetProfitLossUsd = roundUsd(liveSellingUsd - resolvedActualCostUsd);
-  const liveProfitMarginPct = isUsdMode
+  const liveHasCostEntered =
+    actualCostItems.length > 0 ||
+    (isUsdMode ? resolvedActualCostUsd > 0 : resolvedActualCostJpy > 0);
+  const liveNetProfitLossJpy = liveHasCostEntered ? liveSellingJpy - resolvedActualCostJpy : 0;
+  const liveNetProfitLossUsd = liveHasCostEntered
+    ? roundUsd(liveSellingUsd - resolvedActualCostUsd)
+    : 0;
+  const liveProfitMarginPct = !liveHasCostEntered
+    ? 0
+    : isUsdMode
     ? liveSellingUsd > 0
       ? Math.round((liveNetProfitLossUsd / liveSellingUsd) * 1000) / 10
+      : resolvedActualCostUsd > 0
+      ? -100
       : 0
     : liveSellingJpy > 0
     ? Math.round((liveNetProfitLossJpy / liveSellingJpy) * 1000) / 10
+    : resolvedActualCostJpy > 0
+    ? -100
     : 0;
 
   // Filter From Booking STRICTLY by Booking Number only
@@ -702,7 +713,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       costDate: getLocalIsoDate(),
     };
     setActualCostItems((prev) => [...prev, newItem]);
-    if (seedAmount > 0) {
+    if (actualCostItems.length === 0 && (directActualCostJpy > 0 || directActualCostUsd > 0)) {
       setDirectActualCostJpy(0);
       setDirectActualCostUsd(0);
     }
@@ -805,14 +816,23 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
         : roundUsd(Math.max(0, initialData?.actualShippingCostUsd || 0))
       : 0;
 
-    const finalNetPLJpy = usdOnly ? 0 : grandTotalJpy - finalActualCostJpy;
-    const finalNetPLUsd = usdOnly ? roundUsd(grandTotalUsd - finalActualCostUsd) : 0;
-    const finalMarginPct = usdOnly
+    const hasCostInfo =
+      finalCostItems.length > 0 || finalActualCostJpy > 0 || finalActualCostUsd > 0;
+    const finalNetPLJpy = usdOnly || !hasCostInfo ? 0 : grandTotalJpy - finalActualCostJpy;
+    const finalNetPLUsd =
+      usdOnly && hasCostInfo ? roundUsd(grandTotalUsd - finalActualCostUsd) : 0;
+    const finalMarginPct = !hasCostInfo
+      ? 0
+      : usdOnly
       ? grandTotalUsd > 0
         ? Math.round((finalNetPLUsd / grandTotalUsd) * 1000) / 10
+        : finalActualCostUsd > 0
+        ? -100
         : 0
       : grandTotalJpy > 0
       ? Math.round((finalNetPLJpy / grandTotalJpy) * 1000) / 10
+      : finalActualCostJpy > 0
+      ? -100
       : 0;
 
     const receivedJpy = usdOnly
@@ -821,8 +841,6 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
     const receivedUsd = usdOnly
       ? roundUsd(Math.max(0, Math.min(grandTotalUsd, Number(formData.amountReceivedUsd) || 0)))
       : 0;
-    const hasCostInfo =
-      finalCostItems.length > 0 || finalActualCostJpy > 0 || finalActualCostUsd > 0;
     const fallbackInvoiceNo = `YTL-FI-${Math.floor(100000 + Math.random() * 900000)}`;
     const resolvedInvoiceNo = (formData.invoiceNo || '').trim() || fallbackInvoiceNo;
     const resolvedCostUpdatedAt = canEditCosting
@@ -873,7 +891,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       netProfitLossJpy: finalNetPLJpy,
       netProfitLossUsd: finalNetPLUsd,
       profitMarginPct: finalMarginPct,
-      ...(resolvedCostUpdatedAt ? { actualCostUpdatedAt: resolvedCostUpdatedAt } : {}),
+      actualCostUpdatedAt: resolvedCostUpdatedAt,
       createdAt: initialData?.createdAt || now,
       updatedAt: now,
     };
@@ -2464,7 +2482,9 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
                   <div
                     className={`border-2 rounded-lg p-3 ${
-                      netVal >= 0
+                      !liveHasCostEntered
+                        ? 'bg-slate-50 border-slate-300'
+                        : netVal >= 0
                         ? 'bg-emerald-50 border-emerald-400'
                         : 'bg-rose-50 border-rose-400'
                     }`}
@@ -2472,29 +2492,50 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                     <div className="flex items-center justify-between">
                       <span
                         className={`text-[10px] font-extrabold uppercase ${
-                          netVal >= 0 ? 'text-emerald-800' : 'text-rose-800'
+                          !liveHasCostEntered
+                            ? 'text-slate-600'
+                            : netVal >= 0
+                            ? 'text-emerald-800'
+                            : 'text-rose-800'
                         }`}
                       >
-                        C. Net {netVal >= 0 ? 'Profit' : 'Loss'}
+                        {!liveHasCostEntered
+                          ? 'C. Net Profit / Loss'
+                          : netVal >= 0
+                          ? 'C. Net Profit'
+                          : 'C. Net Loss'}
                       </span>
-                      {netVal >= 0 ? (
-                        <TrendingUp className="w-4 h-4 text-emerald-700" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4 text-rose-700" />
-                      )}
+                      {liveHasCostEntered &&
+                        (netVal >= 0 ? (
+                          <TrendingUp className="w-4 h-4 text-emerald-700" />
+                        ) : (
+                          <TrendingDown className="w-4 h-4 text-rose-700" />
+                        ))}
                     </div>
                     <div
                       className={`text-lg font-mono font-extrabold mt-0.5 tabular-nums ${
-                        netVal >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                        !liveHasCostEntered
+                          ? 'text-slate-500'
+                          : netVal >= 0
+                          ? 'text-emerald-800'
+                          : 'text-rose-700'
                       }`}
                     >
-                      {netVal >= 0 ? '+' : '-'}
-                      {isUsdMode
-                        ? formatInvoiceAmount(Math.abs(netVal), 'USD')
-                        : `¥${Math.abs(netVal).toLocaleString()}`}
+                      {!liveHasCostEntered ? (
+                        'Cost Pending'
+                      ) : (
+                        <>
+                          {netVal >= 0 ? '+' : '-'}
+                          {isUsdMode
+                            ? formatInvoiceAmount(Math.abs(netVal), 'USD')
+                            : `¥${Math.abs(netVal).toLocaleString()}`}
+                        </>
+                      )}
                     </div>
                     <div className="text-[10px] font-semibold text-slate-600">
-                      Margin: {liveProfitMarginPct}% · Selling − Actual Cost
+                      {!liveHasCostEntered
+                        ? 'Enter actual cost above to compute Net P&L'
+                        : `Margin: ${liveProfitMarginPct}% · Selling − Actual Cost`}
                     </div>
                   </div>
                 </div>

@@ -294,7 +294,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
           <button
             type="button"
             onClick={onOpenTeamReport}
-            className="px-3.5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-xs flex items-center gap-1.5 shrink-0"
+            className="px-3.5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 text-amber-300" />
             <span>Team Overdue &amp; Received PDF</span>
@@ -473,7 +473,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-100/80 text-slate-700 border-b border-slate-200">
+              <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
                 <th className="py-3 px-3 font-bold">Invoice &amp; Shipment Refs</th>
                 <th className="py-3 px-3 font-bold">Customer</th>
                 <th className="py-3 px-3 font-bold text-right">Invoice Amount</th>

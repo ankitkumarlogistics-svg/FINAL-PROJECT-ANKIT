@@ -168,6 +168,7 @@
         "bookingNumber": { "type": "string", "maxLength": 100 },
         "date": { "type": "string", "maxLength": 30 },
         "status": { "type": "string", "enum": ["DRAFT", "CONFIRMED", "SHIPPED", "CANCELLED"] },
+        "customBy": { "type": "string", "enum": ["CUSTOMER", "YOKOHAMA_TRADING"] },
         "customerCompany": { "type": "string", "maxLength": 200 },
         "forwarderCompany": { "type": "string", "maxLength": 200 },
         "shipperCompany": { "type": "string", "maxLength": 200 },
@@ -260,6 +261,47 @@
         "role": { "type": "string", "enum": ["ADMIN", "STAFF"] }
       },
       "required": ["id", "userId", "name", "role", "status"]
+    },
+    "customSiRecord": {
+      "title": "Custom & SI Record",
+      "description": "Customs clearance and S/I document tracking linked to bookings cleared by Yokohama Trading",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "bookingNumber": { "type": "string", "maxLength": 100 },
+        "docReceivedStatus": { "type": "string", "enum": ["PENDING", "DONE"] },
+        "customStatus": { "type": "string", "maxLength": 100 },
+        "blStatus": { "type": "string", "maxLength": 100 },
+        "googleDriveLink": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "bookingId", "bookingNumber", "docReceivedStatus"]
+    },
+    "drayageRecord": {
+      "title": "Drayage Dispatch Record",
+      "description": "Container drayage haulage record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "drayageNo": { "type": "string", "maxLength": 100 },
+        "bookingNo": { "type": "string", "maxLength": 100 },
+        "customerCompany": { "type": "string", "maxLength": 200 },
+        "truckingCompany": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["SCHEDULED", "DISPATCHED", "IN_CY", "COMPLETED", "CANCELLED"] }
+      },
+      "required": ["id", "drayageNo", "status"]
+    },
+    "salaryRecord": {
+      "title": "Staff Salary Record",
+      "description": "Monthly payroll salary record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "salaryMonth": { "type": "string", "maxLength": 20 },
+        "employeeName": { "type": "string", "maxLength": 150 },
+        "status": { "type": "string", "enum": ["PENDING", "PAID"] }
+      },
+      "required": ["id", "salaryMonth", "employeeName", "status"]
     }
   },
   "firestore": {
@@ -275,6 +317,9 @@
     "/quotations/{quotationId}": { "schema": "quotation" },
     "/shipmentCostings/{costingId}": { "schema": "shipmentCosting" },
     "/shippingLinePayments/{paymentId}": { "schema": "shippingLinePayment" },
+    "/customSiRecords/{recordId}": { "schema": "customSiRecord" },
+    "/drayages/{drayageId}": { "schema": "drayageRecord" },
+    "/salaries/{salaryId}": { "schema": "salaryRecord" },
     "/settings/{settingId}": { "schema": "companyProfile" },
     "/users/{userId}": { "schema": "appUser" }
   }

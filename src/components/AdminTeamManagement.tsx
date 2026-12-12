@@ -47,11 +47,14 @@ interface AdminTeamManagementProps {
 const VIEW_PERMISSION_ITEMS: Array<{ key: keyof UserPermissions; label: string }> = [
   { key: 'viewDashboard', label: 'Overview / Dashboard' },
   { key: 'viewBookings', label: 'Booking Confirmation' },
+  { key: 'viewCustomSi', label: 'Custom & SI' },
+  { key: 'viewDrayage', label: 'Drayage' },
   { key: 'viewQuotations', label: 'Freight Quotations' },
   { key: 'viewInvoices', label: 'Freight Invoices' },
   { key: 'viewCustomerPayments', label: 'Customer Payments' },
   { key: 'viewCustomers', label: 'Customers Directory' },
   { key: 'viewKyc', label: 'KYC Documents' },
+  { key: 'viewSalary', label: 'Salary & Payroll' },
   { key: 'viewMasters', label: 'Master Data' },
 ];
 
@@ -179,11 +182,14 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
       setter({
         viewDashboard: true,
         viewBookings: true,
+        viewCustomSi: true,
+        viewDrayage: false,
         viewQuotations: true,
         viewInvoices: false,
         viewCustomerPayments: false,
         viewCustomers: true,
         viewKyc: true,
+        viewSalary: false,
         viewMasters: false,
         viewProfitLoss: false,
         editInvoiceCosting: false,
@@ -444,7 +450,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
       </div>
 
       {notification && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-semibold flex items-center gap-2 animate-fadeIn">
+        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           <span>{notification}</span>
         </div>
@@ -458,7 +464,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
             <strong>How to Change ID &amp; Password:</strong> Click <strong>Edit ID &amp; Key</strong> on your Admin row (marked &ldquo;You&rdquo;) or any staff row to update Login ID, Name, Role, or Password. Use <strong>Add Team Member</strong> to create separate logins for other team staff.
           </span>
         </div>
-        <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 font-mono text-[10px] font-bold shrink-0">
+        <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-md bg-sky-100 text-sky-800 font-mono text-[10px] font-bold shrink-0">
           Cloud Firestore Synced
         </span>
       </div>
@@ -634,7 +640,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
         <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-100/75 text-slate-700 border-b border-slate-200">
+              <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
                 <th className="py-3 px-4 font-bold">User ID (Login)</th>
                 <th className="py-3 px-4 font-bold">Name & Department</th>
                 <th className="py-3 px-4 font-bold">Access Role</th>

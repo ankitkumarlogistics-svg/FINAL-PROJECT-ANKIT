@@ -1,6 +1,16 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { BookingConfirmation, BookingStatus, FreightInvoice, Language } from '../types';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import {
+  BookingConfirmation,
+  BookingStatus,
+  CustomSiRecord,
+  FreightInvoice,
+  Language,
+} from '../types';
 import { translations } from '../utils/translations';
+import {
+  compareCyCutDatesDesc,
+  getYokohamaCustomUrgentAlerts,
+} from '../utils/interconnection';
 import {
   Search,
   Plus,
@@ -10,19 +20,24 @@ import {
   Copy,
   FileSpreadsheet,
   ArrowRight,
-  Filter,
   Ship,
   Anchor,
   Download,
   Mail,
   X,
   FileCheck2,
+  MoreHorizontal,
+  CalendarClock,
+  ShieldCheck,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import { exportBookingsToExcel, exportKycToExcel } from '../utils/excelExport';
 
 interface BookingListProps {
   bookings: BookingConfirmation[];
   invoices?: FreightInvoice[];
+  customSiRecords?: CustomSiRecord[];
   language?: Language;
   canExportExcel?: boolean;
   onView: (booking: BookingConfirmation) => void;
@@ -33,12 +48,14 @@ interface BookingListProps {
   onDownloadPdf: (booking: BookingConfirmation) => void;
   onSendCustomer: (booking: BookingConfirmation) => void;
   onPrintKyc?: (booking: BookingConfirmation) => void;
+  onOpenCustomSi?: () => void;
   onCreateNew: () => void;
 }
 
 export const BookingList: React.FC<BookingListProps> = ({
   bookings,
   invoices = [],
+  customSiRecords = [],
   language = 'en',
   canExportExcel = false,
   onView,
@@ -49,39 +66,101 @@ export const BookingList: React.FC<BookingListProps> = ({
   onDownloadPdf,
   onSendCustomer,
   onPrintKyc,
+  onOpenCustomSi,
   onCreateNew,
 }) => {
   const t = translations[language];
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [customByFilter, setCustomByFilter] = useState<string>('ALL');
+  const [sortOrder, setSortOrder] = useState<'LATEST_CY_CUT' | 'UPCOMING_CY_CUT' | 'BOOKING_DATE'>(
+    'LATEST_CY_CUT'
+  );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingBooking, setDeletingBooking] = useState<BookingConfirmation | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Filtered and searched records by Booking Number, Invoice Number, or Customer Name
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    window.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      window.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [openMenuId]);
+
+  // Executive KPI summary across bookings
+  const summaryStats = useMemo(() => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let confirmed = 0;
+    let shipped = 0;
+    let yokohamaCustom = 0;
+    let upcomingCutoffs = 0;
+
+    bookings.forEach((b) => {
+      if (b.status === 'CONFIRMED') confirmed += 1;
+      if (b.status === 'SHIPPED') shipped += 1;
+      if (b.customBy === 'YOKOHAMA_TRADING') yokohamaCustom += 1;
+      if (b.cyCutDate && b.status !== 'CANCELLED' && b.status !== 'SHIPPED') {
+        const parts = b.cyCutDate.split('-').map((p) => parseInt(p, 10));
+        if (parts.length === 3 && !parts.some(isNaN)) {
+          const cut = new Date(parts[0], parts[1] - 1, parts[2]);
+          cut.setHours(0, 0, 0, 0);
+          const diff = Math.round((cut.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+          if (diff >= 0 && diff <= 3) upcomingCutoffs += 1;
+        }
+      }
+    });
+
+    return {
+      total: bookings.length,
+      confirmed,
+      shipped,
+      yokohamaCustom,
+      upcomingCutoffs,
+    };
+  }, [bookings]);
+
+  const urgentCustomAlerts = useMemo(
+    () => getYokohamaCustomUrgentAlerts(bookings, customSiRecords),
+    [bookings, customSiRecords]
+  );
+
+  const urgentAlertMap = useMemo(
+    () => new Map(urgentCustomAlerts.map((a) => [a.booking.id, a])),
+    [urgentCustomAlerts]
+  );
+
   const filteredBookings = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
 
-    return bookings.filter((b) => {
-      // 1. Status Filter
-      if (statusFilter !== 'ALL' && b.status !== statusFilter) {
-        return false;
-      }
+    const matched = bookings.filter((b) => {
+      if (statusFilter !== 'ALL' && b.status !== statusFilter) return false;
+      if (customByFilter === 'YOKOHAMA_TRADING' && b.customBy !== 'YOKOHAMA_TRADING') return false;
+      if (customByFilter === 'CUSTOMER' && b.customBy !== 'CUSTOMER') return false;
+      if (customByFilter === 'UNSET' && Boolean(b.customBy)) return false;
 
-      // If no search term, keep
       if (!term) return true;
 
-      // 2. Booking Number / Shipment No / BL No match
       if (b.bookingNumber.toLowerCase().includes(term)) return true;
       if (b.shipmentNo?.toLowerCase().includes(term)) return true;
       if (b.blNo?.toLowerCase().includes(term)) return true;
-
-      // 3. Customer Name / Shipper / Consignee / Notify match
       if (b.customerCompany?.toLowerCase().includes(term)) return true;
       if (b.shipperCompany?.toLowerCase().includes(term)) return true;
       if (b.consigneeCompany?.toLowerCase().includes(term)) return true;
       if (b.notifyParty?.toLowerCase().includes(term)) return true;
 
-      // 4. Invoice Number match (matches any invoice associated with this booking number)
       if (invoices.length > 0) {
         const hasMatchingInvoice = invoices.some(
           (inv) =>
@@ -91,7 +170,6 @@ export const BookingList: React.FC<BookingListProps> = ({
         if (hasMatchingInvoice) return true;
       }
 
-      // 5. Vessel, Carrier, Routing match
       if (b.vessel?.toLowerCase().includes(term)) return true;
       if (b.voyage?.toLowerCase().includes(term)) return true;
       if (b.shippingCompany?.toLowerCase().includes(term)) return true;
@@ -102,7 +180,22 @@ export const BookingList: React.FC<BookingListProps> = ({
 
       return false;
     });
-  }, [bookings, invoices, searchTerm, statusFilter]);
+
+    return [...matched].sort((a, b) => {
+      if (sortOrder === 'UPCOMING_CY_CUT') {
+        const aCut = (a.cyCutDate || '').trim();
+        const bCut = (b.cyCutDate || '').trim();
+        if (aCut && !bCut) return -1;
+        if (!aCut && bCut) return 1;
+        if (aCut && bCut && aCut !== bCut) return aCut.localeCompare(bCut);
+        return (b.date || '').localeCompare(a.date || '');
+      }
+      if (sortOrder === 'BOOKING_DATE') {
+        return (b.date || '').localeCompare(a.date || '');
+      }
+      return compareCyCutDatesDesc(a.cyCutDate, b.cyCutDate, a.date, b.date);
+    });
+  }, [bookings, invoices, searchTerm, statusFilter, customByFilter, sortOrder]);
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -130,52 +223,219 @@ export const BookingList: React.FC<BookingListProps> = ({
   const handleResetFilters = () => {
     setSearchTerm('');
     setStatusFilter('ALL');
+    setCustomByFilter('ALL');
   };
 
-  const statusStyles: Record<BookingStatus, string> = {
-    CONFIRMED: 'text-emerald-700 font-semibold',
-    DRAFT: 'text-slate-600 font-medium',
-    SHIPPED: 'text-sky-700 font-semibold',
-    CANCELLED: 'text-rose-600 font-medium',
+  const statusBadgeClass: Record<BookingStatus, string> = {
+    CONFIRMED: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    DRAFT: 'bg-slate-100 text-slate-600 border-slate-200',
+    SHIPPED: 'bg-sky-50 text-sky-700 border-sky-200',
+    CANCELLED: 'bg-rose-50 text-rose-700 border-rose-200',
   };
 
-  const isFilteringActive = searchTerm.trim().length > 0 || statusFilter !== 'ALL';
+  const getCutoffBadge = (cyCutDate?: string) => {
+    if (!cyCutDate) return null;
+    const parts = cyCutDate.split('-').map((p) => parseInt(p, 10));
+    if (parts.length !== 3 || parts.some(isNaN)) return null;
+    const cut = new Date(parts[0], parts[1] - 1, parts[2]);
+    cut.setHours(0, 0, 0, 0);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diff = Math.round((cut.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diff < 0) {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-medium">
+          Closed
+        </span>
+      );
+    }
+    if (diff === 0) {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
+          Cutoff Today
+        </span>
+      );
+    }
+    if (diff <= 3) {
+      return (
+        <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">
+          {diff}d left
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-medium">
+        {diff}d
+      </span>
+    );
+  };
+
+  const renderCustomByIndicator = (customBy?: BookingConfirmation['customBy']) => {
+    if (customBy === 'YOKOHAMA_TRADING') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-semibold whitespace-nowrap">
+          <ShieldCheck className="w-3 h-3 text-sky-700 shrink-0" />
+          Yokohama Trading
+        </span>
+      );
+    }
+    if (customBy === 'CUSTOMER') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-medium whitespace-nowrap">
+          Customer
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium whitespace-nowrap">
+        Select Option
+      </span>
+    );
+  };
+
+  const isFilteringActive =
+    searchTerm.trim().length > 0 || statusFilter !== 'ALL' || customByFilter !== 'ALL';
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-      {/* Top Filter & Action Bar */}
-      <div className="p-4 border-b border-slate-200 bg-slate-50/70 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          {/* Search Bar - High Visibility Input */}
-          <div className="flex flex-1 items-center gap-2 max-w-2xl">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder={t.searchBookingsPlaceholder || 'Search by booking #, invoice #, or customer name...'}
-                className="w-full pl-10 pr-9 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-sky-600 focus:border-sky-600 placeholder:text-slate-400 transition-all font-medium text-slate-900"
-              />
-              {searchTerm && (
-                <button
-                  type="button"
-                  onClick={() => setSearchTerm('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
-                  title={t.clearSearch || 'Clear search'}
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+    <div className="space-y-4">
+      {/* Executive KPI Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Total Bookings
             </div>
+            <div className="mt-1 text-2xl font-bold font-mono text-slate-900 tabular-nums">
+              {summaryStats.total}
+            </div>
+          </div>
+          <div className="p-2 rounded-lg bg-slate-100 text-slate-700 shrink-0">
+            <Ship className="w-4 h-4" />
+          </div>
+        </div>
 
-            {/* Status Dropdown */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <Filter className="w-3.5 h-3.5 text-slate-500 hidden sm:block" />
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Confirmed / Shipped
+            </div>
+            <div className="mt-1 text-2xl font-bold font-mono text-emerald-700 tabular-nums">
+              {summaryStats.confirmed}
+              <span className="text-xs font-sans font-medium text-slate-500 ml-1.5">
+                / {summaryStats.shipped} shipped
+              </span>
+            </div>
+          </div>
+          <div className="p-2 rounded-lg bg-emerald-50 text-emerald-700 shrink-0">
+            <CheckCircle2 className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Custom By Yokohama
+            </div>
+            <div className="mt-1 text-2xl font-bold font-mono text-sky-700 tabular-nums">
+              {summaryStats.yokohamaCustom}
+              <span className="text-[11px] font-sans font-medium text-slate-500 ml-1.5">
+                in Custom &amp; SI
+              </span>
+            </div>
+          </div>
+          <div className="p-2 rounded-lg bg-sky-50 text-sky-700 shrink-0">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Cutoffs Due ≤3 Days
+            </div>
+            <div
+              className={`mt-1 text-2xl font-bold font-mono tabular-nums ${
+                summaryStats.upcomingCutoffs > 0 ? 'text-amber-700' : 'text-slate-900'
+              }`}
+            >
+              {summaryStats.upcomingCutoffs}
+            </div>
+          </div>
+          <div
+            className={`p-2 rounded-lg shrink-0 ${
+              summaryStats.upcomingCutoffs > 0
+                ? 'bg-amber-50 text-amber-700'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            <CalendarClock className="w-4 h-4" />
+          </div>
+        </div>
+      </div>
+
+      {/* Urgent Yokohama Trading Custom 1-Day-Before CY Cut Alert */}
+      {urgentCustomAlerts.length > 0 && (
+        <div className="bg-rose-50 border border-rose-300 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-2.5 text-rose-900">
+            <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5 sm:mt-0" />
+            <div className="text-xs">
+              <div className="font-bold">
+                Custom Clearance Alert ({urgentCustomAlerts.length}): Yokohama Trading Custom Not Done Before CY Cut!
+              </div>
+              <div className="text-rose-800 mt-0.5">
+                {urgentCustomAlerts.slice(0, 3).map((a) => `${a.booking.bookingNumber} (${a.booking.cyCutDate} · ${a.label})`).join(' · ')}
+                {urgentCustomAlerts.length > 3 ? ` +${urgentCustomAlerts.length - 3} more` : ''}
+              </div>
+            </div>
+          </div>
+          {onOpenCustomSi && (
+            <button
+              type="button"
+              onClick={onOpenCustomSi}
+              className="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg whitespace-nowrap shrink-0"
+            >
+              Open Custom &amp; SI
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main Bookings Card */}
+      <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-visible">
+        {/* Clean Toolbar */}
+        <div className="p-4 border-b border-slate-200 bg-slate-50/60 space-y-3 rounded-t-xl">
+          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+            <div className="flex flex-1 flex-wrap items-center gap-2">
+              <div className="relative flex-1 min-w-[220px] max-w-md">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder={
+                    t.searchBookingsPlaceholder ||
+                    'Search booking #, B/L #, customer, vessel...'
+                  }
+                  className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-sky-600 focus:border-sky-600 placeholder:text-slate-400 text-slate-900"
+                />
+                {searchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 rounded-full"
+                    title={t.clearSearch || 'Clear search'}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-700 font-semibold focus:ring-2 focus:ring-sky-600 shadow-2xs"
+                aria-label="Filter by booking status"
+                className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
               >
                 <option value="ALL">{t.allStatuses}</option>
                 <option value="CONFIRMED">CONFIRMED</option>
@@ -183,523 +443,510 @@ export const BookingList: React.FC<BookingListProps> = ({
                 <option value="SHIPPED">SHIPPED</option>
                 <option value="CANCELLED">CANCELLED</option>
               </select>
+
+              <select
+                value={customByFilter}
+                onChange={(e) => setCustomByFilter(e.target.value)}
+                aria-label="Filter by Custom By"
+                className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
+              >
+                <option value="ALL">Custom By: All</option>
+                <option value="YOKOHAMA_TRADING">Yokohama Trading</option>
+                <option value="CUSTOMER">Customer</option>
+                <option value="UNSET">Not Selected</option>
+              </select>
+
+              <select
+                value={sortOrder}
+                onChange={(e) =>
+                  setSortOrder(
+                    e.target.value as 'LATEST_CY_CUT' | 'UPCOMING_CY_CUT' | 'BOOKING_DATE'
+                  )
+                }
+                aria-label="Sort bookings"
+                className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
+              >
+                <option value="LATEST_CY_CUT">Sort: Latest CY Cut First</option>
+                <option value="UPCOMING_CY_CUT">Sort: Nearest CY Cut First</option>
+                <option value="BOOKING_DATE">Sort: Booking Date</option>
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {canExportExcel && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleExportSelected}
+                    className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    title="Download bookings in Excel"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Excel ({selectedIds.length > 0 ? selectedIds.length : 'All'})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canExportExcel) return;
+                      const listToExport =
+                        selectedIds.length > 0
+                          ? bookings.filter((b) => selectedIds.includes(b.id))
+                          : filteredBookings;
+                      exportKycToExcel(listToExport);
+                    }}
+                    className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    title="Export KYC Parties & Verification Details (.xlsx)"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600" />
+                    <span>Export KYC</span>
+                  </button>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={onCreateNew}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{t.addNewBooking}</span>
+              </button>
             </div>
           </div>
 
-          {/* Right Action Buttons */}
-          <div className="flex items-center gap-2 shrink-0 justify-between sm:justify-end">
-            {canExportExcel && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleExportSelected}
-                  className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
-                  title="Download records in Excel"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-                  Excel ({selectedIds.length > 0 ? selectedIds.length : 'All'})
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!canExportExcel) return;
-                    const listToExport =
-                      selectedIds.length > 0
-                        ? bookings.filter((b) => selectedIds.includes(b.id))
-                        : filteredBookings;
-                    exportKycToExcel(listToExport);
-                  }}
-                  className="px-3 py-2 text-xs font-semibold text-teal-800 bg-white hover:bg-teal-50 border border-teal-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
-                  title="Export KYC Parties & Verification Details to Excel (.xlsx)"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600" />
-                  <span>Export KYC (.xlsx)</span>
-                </button>
-              </>
-            )}
-
-            {/* Create New Booking Button */}
-            <button
-              type="button"
-              onClick={onCreateNew}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              {t.addNewBooking}
-            </button>
-          </div>
-        </div>
-
-        {/* Live Filter Indicator & Results Counter */}
-        <div className="flex flex-wrap items-center justify-between text-xs text-slate-600 pt-1 border-t border-slate-200/60">
-          <div className="flex items-center gap-2">
-            <span className="font-medium">
-              Showing <strong className="text-slate-900 font-bold">{filteredBookings.length}</strong> of{' '}
-              <strong className="text-slate-900 font-bold">{bookings.length}</strong> bookings
+          <div className="flex flex-wrap items-center justify-between text-xs text-slate-500 pt-1">
+            <span>
+              Showing <strong className="text-slate-900 font-semibold">{filteredBookings.length}</strong> of{' '}
+              <strong className="text-slate-900 font-semibold">{bookings.length}</strong> bookings
+              {selectedIds.length > 0 && ` · ${selectedIds.length} selected`}
             </span>
-
             {isFilteringActive && (
-              <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-900 px-2 py-0.5 rounded-full text-[11px] font-semibold">
-                <span>Active Filter</span>
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="hover:text-rose-700 p-0.5"
-                  title="Clear all filters"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-sky-700 hover:text-sky-900 font-medium text-xs hover:underline"
+              >
+                Reset filters
+              </button>
             )}
           </div>
-
-          {isFilteringActive && (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="text-sky-700 hover:text-sky-900 font-medium text-xs hover:underline"
-            >
-              Reset filters
-            </button>
-          )}
         </div>
-      </div>
 
-      {/* Bookings Display: Mobile Touch Cards (< md) & Desktop Table (>= md) */}
-      {filteredBookings.length === 0 ? (
-        <div className="py-12 sm:py-16 text-center px-4">
-          <Ship className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h4 className="text-sm font-semibold text-slate-700">{t.noRecordsFound}</h4>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
-            {searchTerm
-              ? `No bookings match "${searchTerm}". Check the booking #, invoice #, or customer name.`
-              : 'Create your first shipping booking confirmation to print A4 confirmation and generate invoices.'}
-          </p>
-          {isFilteringActive ? (
-            <button
-              type="button"
-              onClick={handleResetFilters}
-              className="px-4 py-2 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded-lg transition-colors"
-            >
-              {t.clearSearch || 'Clear search'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onCreateNew}
-              className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs"
-            >
-              {t.addNewBooking}
-            </button>
-          )}
-        </div>
-      ) : (
-        <>
-          {/* 1. MOBILE TOUCH CARDS VIEW (Visible on mobile/tablet screens < 768px) */}
-          <div className="block md:hidden divide-y divide-slate-200">
-            {filteredBookings.map((b) => (
-              <div
-                key={b.id}
-                className="p-3.5 sm:p-4 bg-white hover:bg-slate-50/80 transition-colors space-y-2.5"
+        {/* Empty State */}
+        {filteredBookings.length === 0 ? (
+          <div className="py-14 text-center px-4">
+            <Ship className="w-11 h-11 text-slate-300 mx-auto mb-3" />
+            <h4 className="text-sm font-semibold text-slate-700">{t.noRecordsFound}</h4>
+            <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1 mb-4">
+              {searchTerm
+                ? `No bookings match "${searchTerm}".`
+                : 'Create your first booking confirmation to manage routing, customs responsibility, and invoices.'}
+            </p>
+            {isFilteringActive ? (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="px-4 py-2 text-xs font-semibold text-sky-700 bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded-lg"
               >
-                {/* Header: Booking #, Date, Status */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <Anchor className="w-4 h-4 text-sky-700 shrink-0" />
-                    <span className="font-mono font-bold text-sky-950 text-sm truncate">
-                      {b.bookingNumber}
+                {t.clearSearch || 'Clear search'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onCreateNew}
+                className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg"
+              >
+                {t.addNewBooking}
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* 1. MOBILE TOUCH CARDS (< md) */}
+            <div className="block md:hidden divide-y divide-slate-200">
+              {filteredBookings.map((b) => {
+                const urgentAlert = urgentAlertMap.get(b.id);
+                return (
+                <div
+                  key={b.id}
+                  className={`p-4 space-y-3 ${urgentAlert ? 'bg-rose-50/50' : 'bg-white'}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Anchor className="w-4 h-4 text-sky-700 shrink-0" />
+                        <span className="font-mono font-bold text-slate-900 text-sm truncate">
+                          {b.bookingNumber}
+                        </span>
+                        {urgentAlert && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold">
+                            <AlertTriangle className="w-3 h-3" />
+                            Custom Due
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {b.date}
+                        {b.blNo ? ` · B/L ${b.blNo}` : ''}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[11px] px-2 py-0.5 rounded-md border font-semibold uppercase shrink-0 ${statusBadgeClass[b.status]}`}
+                    >
+                      {b.status}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-medium shrink-0">
-                      · {b.date}
-                    </span>
-                  </div>
-                  <span
-                    className={`text-[11px] px-2 py-0.5 rounded-full font-bold uppercase shrink-0 ${
-                      b.status === 'CONFIRMED'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                        : b.status === 'SHIPPED'
-                        ? 'bg-sky-50 text-sky-700 border border-sky-200'
-                        : b.status === 'CANCELLED'
-                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                        : 'bg-slate-100 text-slate-700 border border-slate-200'
-                    }`}
-                  >
-                    {b.status}
-                  </span>
-                </div>
-
-                {/* Customer & Shipper */}
-                <div className="bg-slate-50/80 border border-slate-100 rounded-lg p-2.5 text-xs">
-                  <div className="font-bold text-slate-900 text-sm">{b.customerCompany}</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
-                    <span>Shipper: {b.shipperCompany || 'AS ACTUAL'}</span>
-                    <span>·</span>
-                    <span>Line: <strong className="text-slate-700">{b.shippingCompany}</strong></span>
-                  </div>
-                </div>
-
-                {/* Route & Cargo Pill Info */}
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="bg-sky-50/60 border border-sky-100 rounded-lg p-2">
-                    <div className="text-[10px] uppercase font-semibold text-sky-800">Route</div>
-                    <div className="font-bold text-sky-950 mt-0.5 truncate">
-                      {b.pol || b.por} → {b.pod}
-                    </div>
-                    <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                      {b.vessel} {b.voyage && `· ${b.voyage}`}
-                    </div>
                   </div>
 
-                  <div className="bg-rose-50/60 border border-rose-100 rounded-lg p-2">
-                    <div className="text-[10px] uppercase font-semibold text-rose-800">CY Cut Date</div>
-                    <div className="font-mono font-bold text-rose-900 mt-0.5">
-                      {b.cyCutDate || '—'}
+                  <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-slate-900 truncate">
+                        {b.customerCompany}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {b.shippingCompany} · {b.vessel}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-slate-500 truncate mt-0.5">
-                      {b.cargoVolumeSize}
+                    {renderCustomByIndicator(b.customBy)}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="border border-slate-200 rounded-lg p-2.5">
+                      <div className="text-[10px] uppercase font-semibold text-slate-500">
+                        Route &amp; ETD
+                      </div>
+                      <div className="font-semibold text-slate-900 mt-0.5 truncate">
+                        {b.pol || b.por || '—'} → {b.pod || '—'}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                        ETD: {b.etd || '—'}
+                      </div>
+                    </div>
+
+                    <div className="border border-slate-200 rounded-lg p-2.5">
+                      <div className="text-[10px] uppercase font-semibold text-slate-500">
+                        CY Cut &amp; Cargo
+                      </div>
+                      <div className="font-mono font-semibold text-rose-700 mt-0.5 flex items-center gap-1.5">
+                        <span>{b.cyCutDate || '—'}</span>
+                        {getCutoffBadge(b.cyCutDate)}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {b.cargoVolumeSize}
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Mobile Action Bar - High tactile touch targets */}
-                <div className="pt-1 flex items-center gap-1.5">
-                  {/* Direct PDF Download */}
-                  <button
-                    type="button"
-                    onClick={() => onDownloadPdf(b)}
-                    className="flex-1 py-2 px-3 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 active:scale-95 rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition-transform"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download PDF</span>
-                  </button>
-
-                  {/* Send to Customer */}
-                  <button
-                    type="button"
-                    onClick={() => onSendCustomer(b)}
-                    className="py-2 px-3 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 active:scale-95 rounded-lg flex items-center justify-center gap-1 transition-transform"
-                    title="Send via Email or WhatsApp"
-                  >
-                    <Mail className="w-3.5 h-3.5 text-emerald-700" />
-                    <span className="hidden xs:inline">Send</span>
-                  </button>
-
-                  {/* Print KYC Button */}
-                  {onPrintKyc && (
+                  <div className="flex items-center gap-1.5 pt-1">
                     <button
                       type="button"
-                      onClick={() => onPrintKyc(b)}
-                      className="py-2 px-3 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 active:scale-95 rounded-lg flex items-center justify-center gap-1 transition-transform"
-                      title="Print KYC Document (Strips Schedule Headers)"
+                      onClick={() => onDownloadPdf(b)}
+                      className="flex-1 py-2 px-3 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
-                      <FileCheck2 className="w-3.5 h-3.5 text-emerald-950" />
-                      <span>Print KYC</span>
+                      <Download className="w-3.5 h-3.5" />
+                      <span>PDF</span>
                     </button>
-                  )}
-
-                  {/* Preview / View Document */}
-                  <button
-                    type="button"
-                    onClick={() => onView(b)}
-                    className="p-2 text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg"
-                    title="Preview Document"
-                  >
-                    <Eye className="w-4 h-4" />
-                  </button>
-
-                  {/* 1-Click Convert to Invoice */}
-                  <button
-                    type="button"
-                    onClick={() => onConvertToInvoice(b)}
-                    className="p-2 text-sky-800 bg-sky-100 hover:bg-sky-200 active:scale-95 rounded-lg"
-                    title="Convert to Invoice"
-                  >
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-
-                  {/* Edit */}
-                  <button
-                    type="button"
-                    onClick={() => onEdit(b)}
-                    className="p-2 text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg"
-                    title="Edit Booking"
-                  >
-                    <Edit3 className="w-4 h-4" />
-                  </button>
-
-                  {/* Delete */}
-                  <button
-                    type="button"
-                    onClick={() => setDeletingBooking(b)}
-                    className="p-2 text-rose-600 bg-rose-50 hover:bg-rose-100 active:scale-95 rounded-lg"
-                    title="Delete"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onEdit(b)}
+                      className="py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onConvertToInvoice(b)}
+                      className="py-2 px-3 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg flex items-center gap-1 whitespace-nowrap"
+                      title="Convert to Freight Invoice"
+                    >
+                      <ArrowRight className="w-3.5 h-3.5" />
+                      <span>Invoice</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeletingBooking(b)}
+                      className="p-2 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg shrink-0"
+                      title="Delete Booking"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+                );
+              })}
+            </div>
 
-          {/* 2. DESKTOP FULL TABLE VIEW (Visible on >= 768px) */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-100/75 text-slate-700 border-b border-slate-200">
-                  <th className="py-3 px-3 w-8">
-                    <input
-                      type="checkbox"
-                      checked={
-                        selectedIds.length === filteredBookings.length &&
-                        filteredBookings.length > 0
-                      }
-                      onChange={handleSelectAll}
-                      className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                    />
-                  </th>
-                  <th className="py-3 px-3 font-bold">{t.bkgNumber}</th>
-                  <th className="py-3 px-3 font-bold">{t.customer}</th>
-                  <th className="py-3 px-3 font-bold">{t.vesselVoyage}</th>
-                  <th className="py-3 px-3 font-bold">{t.polPod}</th>
-                  <th className="py-3 px-3 font-bold">{t.cyCut}</th>
-                  <th className="py-3 px-3 font-bold">{t.volume}</th>
-                  <th className="py-3 px-3 font-bold">{t.status}</th>
-                  <th className="py-3 px-3 font-bold text-right">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {filteredBookings.map((b) => (
-                  <tr
-                    key={b.id}
-                    className="hover:bg-slate-50/80 transition-colors group text-slate-800"
-                  >
-                    <td className="py-3 px-3">
+            {/* 2. DESKTOP EXECUTIVE TABLE (>= md) */}
+            <div className="hidden md:block overflow-x-auto" ref={menuContainerRef}>
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 border-b border-slate-200 text-[11px] uppercase tracking-wider">
+                    <th className="py-3 pl-4 pr-2 w-9">
                       <input
                         type="checkbox"
-                        checked={selectedIds.includes(b.id)}
-                        onChange={() => handleSelectOne(b.id)}
+                        checked={
+                          selectedIds.length === filteredBookings.length &&
+                          filteredBookings.length > 0
+                        }
+                        onChange={handleSelectAll}
                         className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                       />
-                    </td>
-
-                    {/* Booking Number */}
-                    <td className="py-3 px-3">
-                      <div className="font-mono font-bold text-sky-900 flex items-center gap-1.5">
-                        <Anchor className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                        {b.bookingNumber}
-                      </div>
-                      <div className="text-[10px] text-slate-500 mt-0.5">{b.date}</div>
-                      {(b.shipmentNo || b.blNo) && (
-                        <div className="text-[10px] font-mono text-slate-500 mt-0.5">
-                          {b.shipmentNo ? `SHP: ${b.shipmentNo}` : ''}
-                          {b.shipmentNo && b.blNo ? ' · ' : ''}
-                          {b.blNo ? `BL: ${b.blNo}` : ''}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Customer Company */}
-                    <td className="py-3 px-3">
-                      <div className="font-semibold text-slate-900">{b.customerCompany}</div>
-                      <div className="text-[10px] text-slate-500 truncate max-w-[160px]">
-                        Shipper: {b.shipperCompany || 'AS ACTUAL'}
-                      </div>
-                    </td>
-
-                    {/* Shipping Line & Vessel */}
-                    <td className="py-3 px-3">
-                      <div className="font-medium text-slate-900">{b.shippingCompany}</div>
-                      <div className="text-[11px] text-slate-500 font-mono">
-                        {b.vessel} {b.voyage && `· Voy ${b.voyage}`}
-                      </div>
-                    </td>
-
-                    {/* Routing */}
-                    <td className="py-3 px-3">
-                      <div className="font-medium text-slate-900">
-                        {b.pol || b.por} → <span className="font-bold text-sky-900">{b.pod}</span>
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        ETD: {b.etd} · ETA: {b.eta}
-                      </div>
-                    </td>
-
-                    {/* CY Cut Dates: Cut Off, Cut Open, Doc Cut */}
-                    <td className="py-3 px-3 text-xs">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-mono font-bold text-rose-700">
-                          Cut: {b.cyCutDate || '—'}
-                        </span>
-                        {(() => {
-                          if (!b.cyCutDate) return null;
-                          const cut = new Date(b.cyCutDate).getTime();
-                          const today = new Date().setHours(0, 0, 0, 0);
-                          const diff = Math.ceil((cut - today) / (1000 * 60 * 60 * 24));
-                          if (isNaN(diff)) return null;
-                          if (diff < 0) {
-                            return <span className="text-[9.5px] bg-slate-100 text-slate-500 px-1.5 py-0.2 rounded font-semibold">Closed</span>;
-                          }
-                          if (diff === 0) {
-                            return <span className="text-[9.5px] bg-rose-100 text-rose-800 px-1.5 py-0.2 rounded font-extrabold animate-pulse">Cutoff Today!</span>;
-                          }
-                          if (diff <= 2) {
-                            return <span className="text-[9.5px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-bold">{diff}d left</span>;
-                          }
-                          return <span className="text-[9.5px] bg-emerald-50 text-emerald-800 px-1.5 py-0.2 rounded font-medium">{diff}d</span>;
-                        })()}
-                      </div>
-                      {(b.cyCutOpen || b.docCyCut) && (
-                        <div className="text-[10px] text-slate-500 mt-0.5 space-y-0.5">
-                          {b.cyCutOpen && (
-                            <div className="text-emerald-700 font-medium">Open: {b.cyCutOpen}</div>
-                          )}
-                          {b.docCyCut && (
-                            <div className="text-amber-800 font-medium">Doc: {b.docCyCut}</div>
-                          )}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Cargo & Commodity */}
-                    <td className="py-3 px-3">
-                      <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
-                        <span>{b.cargoVolumeSize}</span>
-                        {b.containerCount && b.containerCount > 1 && (
-                          <span className="px-1.5 py-0.5 bg-sky-100 text-sky-800 text-[10px] font-bold rounded border border-sky-300">
-                            {b.containerCount}C
-                          </span>
-                        )}
-                        {b.sealNumbers && (
-                          <span className="px-1 py-0.2 bg-slate-100 text-slate-600 text-[9.5px] font-mono rounded" title={`Seal: ${b.sealNumbers}`}>
-                            Seal ✓
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[10px] text-slate-500 truncate max-w-[140px]">
-                        {b.commodity}
-                      </div>
-                    </td>
-
-                    {/* Status */}
-                    <td className="py-3 px-3 text-xs">
-                      <span className={statusStyles[b.status]}>{b.status}</span>
-                    </td>
-
-                    {/* Actions */}
-                    <td className="py-3 px-3 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {/* Direct PDF Download */}
-                        <button
-                          type="button"
-                          onClick={() => onDownloadPdf(b)}
-                          className="px-2.5 py-1 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded flex items-center gap-1 shadow-xs transition-colors"
-                          title="Download PDF to send to customer"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                          PDF
-                        </button>
-
-                        {/* Send to Customer */}
-                        <button
-                          type="button"
-                          onClick={() => onSendCustomer(b)}
-                          className="px-2 py-1 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded flex items-center gap-1 transition-colors"
-                          title="Send document to customer via email or message"
-                        >
-                          <Mail className="w-3.5 h-3.5 text-emerald-600" />
-                          Send
-                        </button>
-
-                        {/* Print KYC Button */}
-                        {onPrintKyc && (
-                          <button
-                            type="button"
-                            onClick={() => onPrintKyc(b)}
-                            className="px-2.5 py-1 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 rounded flex items-center gap-1 shadow-xs transition-colors"
-                            title="Print KYC Document (Excludes Schedule Headers)"
-                          >
-                            <FileCheck2 className="w-3.5 h-3.5" />
-                            KYC
-                          </button>
-                        )}
-
-                        {/* View & Preview */}
-                        <button
-                          type="button"
-                          onClick={() => onView(b)}
-                          className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded"
-                          title="Preview Document"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </button>
-
-                        {/* Convert to Invoice */}
-                        <button
-                          type="button"
-                          onClick={() => onConvertToInvoice(b)}
-                          className="p-1.5 text-emerald-700 hover:text-emerald-900 hover:bg-emerald-50 rounded"
-                          title="1-Click Convert to Freight Invoice"
-                        >
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-
-                        {/* Edit */}
-                        <button
-                          type="button"
-                          onClick={() => onEdit(b)}
-                          className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded"
-                          title="Edit Booking"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-
-                        {/* Duplicate */}
-                        <button
-                          type="button"
-                          onClick={() => onDuplicate(b)}
-                          className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded"
-                          title="Duplicate Booking"
-                        >
-                          <Copy className="w-4 h-4" />
-                        </button>
-
-                        {/* Delete */}
-                        <button
-                          type="button"
-                          onClick={() => setDeletingBooking(b)}
-                          className="p-1.5 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded"
-                          title="Delete Booking"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
+                    </th>
+                    <th className="py-3 px-3 font-semibold">{t.bkgNumber}</th>
+                    <th className="py-3 px-3 font-semibold">{t.customer}</th>
+                    <th className="py-3 px-3 font-semibold">Custom By</th>
+                    <th className="py-3 px-3 font-semibold">Carrier &amp; Route</th>
+                    <th className="py-3 px-3 font-semibold">CY Cut / ETD</th>
+                    <th className="py-3 px-3 font-semibold">{t.volume}</th>
+                    <th className="py-3 px-3 font-semibold">{t.status}</th>
+                    <th className="py-3 pl-3 pr-4 font-semibold text-right">{t.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+                </thead>
+                <tbody className="divide-y divide-slate-200/80">
+                  {filteredBookings.map((b) => {
+                    const isMenuOpen = openMenuId === b.id;
+                    const urgentAlert = urgentAlertMap.get(b.id);
+                    return (
+                      <tr
+                        key={b.id}
+                        className={`transition-colors text-slate-800 ${
+                          urgentAlert ? 'bg-rose-50/50 hover:bg-rose-50/80' : 'hover:bg-slate-50/90'
+                        }`}
+                      >
+                        <td className="py-3.5 pl-4 pr-2 align-top">
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(b.id)}
+                            onChange={() => handleSelectOne(b.id)}
+                            className="rounded border-slate-300 text-sky-600 focus:ring-sky-500 mt-0.5"
+                          />
+                        </td>
 
-      {/* Table Footer info */}
-      <div className="px-4 py-2.5 sm:py-3 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-1.5">
-        <div>
-          Showing {filteredBookings.length} of {bookings.length} booking records
-        </div>
-        <div className="text-[11px] text-slate-400">
-          Touch or click any card/row to download PDF or send
+                        {/* Booking Number & Refs */}
+                        <td className="py-3.5 px-3 align-top">
+                          <div className="font-mono font-bold text-slate-900 flex items-center gap-1.5 whitespace-nowrap">
+                            <Anchor className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                            <span>{b.bookingNumber}</span>
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                            {b.date}
+                          </div>
+                          {(b.shipmentNo || b.blNo) && (
+                            <div className="text-[10.5px] font-mono text-slate-500 mt-0.5 truncate max-w-[175px]">
+                              {b.blNo ? `B/L: ${b.blNo}` : `SHP: ${b.shipmentNo}`}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Customer & Shipper */}
+                        <td className="py-3.5 px-3 align-top">
+                          <div className="font-semibold text-slate-900 max-w-[190px] truncate">
+                            {b.customerCompany}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[190px] mt-0.5">
+                            Shipper: {b.shipperCompany || 'AS ACTUAL'}
+                          </div>
+                        </td>
+
+                        {/* Custom By */}
+                        <td className="py-3.5 px-3 align-top space-y-1">
+                          {renderCustomByIndicator(b.customBy)}
+                          {urgentAlert && (
+                            <div>
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold whitespace-nowrap">
+                                <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                {urgentAlert.label}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Carrier, Vessel & Route */}
+                        <td className="py-3.5 px-3 align-top">
+                          <div className="font-semibold text-slate-900 whitespace-nowrap">
+                            {b.pol || b.por || '—'} →{' '}
+                            <span className="text-sky-800">{b.pod || '—'}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-600 truncate max-w-[180px] mt-0.5">
+                            {b.shippingCompany || '—'}
+                          </div>
+                          <div className="text-[10.5px] font-mono text-slate-500 truncate max-w-[180px]">
+                            {b.vessel}
+                            {b.voyage ? ` / ${b.voyage}` : ''}
+                          </div>
+                        </td>
+
+                        {/* CY Cut & ETD */}
+                        <td className="py-3.5 px-3 align-top whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-semibold text-rose-700 tabular-nums">
+                              {b.cyCutDate || '—'}
+                            </span>
+                            {getCutoffBadge(b.cyCutDate)}
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                            ETD: {b.etd || '—'}
+                          </div>
+                          {b.eta && (
+                            <div className="text-[10.5px] font-mono text-slate-400 tabular-nums">
+                              ETA: {b.eta}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Volume & Commodity */}
+                        <td className="py-3.5 px-3 align-top">
+                          <div className="font-medium text-slate-900 whitespace-nowrap">
+                            {b.cargoVolumeSize}
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[140px] mt-0.5">
+                            {b.commodity || '—'}
+                          </div>
+                        </td>
+
+                        {/* Status */}
+                        <td className="py-3.5 px-3 align-top">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold uppercase whitespace-nowrap ${statusBadgeClass[b.status]}`}
+                          >
+                            {b.status}
+                          </span>
+                        </td>
+
+                        {/* Streamlined Actions */}
+                        <td className="py-3.5 pl-3 pr-4 align-top text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5 relative">
+                            <button
+                              type="button"
+                              onClick={() => onDownloadPdf(b)}
+                              className="px-2.5 py-1.5 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                              title="Download Booking PDF"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>PDF</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onEdit(b)}
+                              className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0"
+                              title="Edit Booking"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setOpenMenuId(isMenuOpen ? null : b.id)}
+                              className="p-1.5 text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg transition-colors shrink-0"
+                              title="More actions"
+                              aria-label="More actions"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+
+                            {isMenuOpen && (
+                              <div className="absolute right-0 top-9 z-30 w-48 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 text-left">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    onView(b);
+                                  }}
+                                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                >
+                                  <Eye className="w-3.5 h-3.5 text-slate-500" />
+                                  <span>Preview Document</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    onSendCustomer(b);
+                                  }}
+                                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                >
+                                  <Mail className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>Send to Customer</span>
+                                </button>
+                                {onPrintKyc && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      onPrintKyc(b);
+                                    }}
+                                    className="w-full px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                  >
+                                    <FileCheck2 className="w-3.5 h-3.5 text-teal-600" />
+                                    <span>Print KYC Copy</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    onConvertToInvoice(b);
+                                  }}
+                                  className="w-full px-3.5 py-2 text-xs font-medium text-sky-700 hover:bg-sky-50 flex items-center gap-2"
+                                >
+                                  <ArrowRight className="w-3.5 h-3.5 text-sky-600" />
+                                  <span>Convert to Invoice</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    onDuplicate(b);
+                                  }}
+                                  className="w-full px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                >
+                                  <Copy className="w-3.5 h-3.5 text-slate-500" />
+                                  <span>Duplicate Booking</span>
+                                </button>
+                                <div className="my-1 border-t border-slate-100" />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setDeletingBooking(b);
+                                  }}
+                                  className="w-full px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Delete Booking</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {/* Footer */}
+        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 rounded-b-xl flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-1.5">
+          <div>
+            Showing {filteredBookings.length} of {bookings.length} booking records
+          </div>
+          <div className="text-[11px] text-slate-400">
+            Bookings marked Custom By: Yokohama Trading automatically sync to Custom &amp; SI
+          </div>
         </div>
       </div>
 
-      {/* In-App Delete Confirmation Modal (iFrame safe, never blocked by browser) */}
+      {/* Delete Confirmation Modal */}
       {deletingBooking && (
-        <DeleteBookingModalBackdrop
-          onClose={() => setDeletingBooking(null)}
-        >
+        <DeleteBookingModalBackdrop onClose={() => setDeletingBooking(null)}>
           <div
-            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 text-rose-600">
@@ -708,11 +955,15 @@ export const BookingList: React.FC<BookingListProps> = ({
               </div>
               <div>
                 <h3 className="font-bold text-slate-900 text-base">Delete Booking Confirmation?</h3>
-                <p className="text-xs text-slate-500 font-mono mt-0.5">#{deletingBooking.bookingNumber}</p>
+                <p className="text-xs text-slate-500 font-mono mt-0.5">
+                  #{deletingBooking.bookingNumber}
+                </p>
               </div>
             </div>
             <p className="text-sm text-slate-600">
-              Are you sure you want to delete this booking for <strong className="text-slate-800">{deletingBooking.customerCompany}</strong>? This action will permanently remove the record from Cloud Firestore and local storage.
+              Are you sure you want to delete this booking for{' '}
+              <strong className="text-slate-800">{deletingBooking.customerCompany}</strong>? This
+              action permanently removes the record from Cloud Firestore and local storage.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button

@@ -141,6 +141,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
     });
 
     let totalSellingJpy = 0;
+    let costedSellingJpy = 0;
     let totalActualCostJpy = 0;
     let totalProfitJpy = 0;
     let totalLossJpy = 0;
@@ -156,6 +157,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
 
     let usdInvoiceCount = 0;
     let totalSellingUsd = 0;
+    let costedSellingUsd = 0;
     let totalActualCostUsd = 0;
     let totalProfitUsd = 0;
     let totalLossUsd = 0;
@@ -169,23 +171,29 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       if (pl.isUsdInvoice) {
         usdInvoiceCount += 1;
         totalSellingUsd += pl.sellingUsd;
-        totalActualCostUsd += pl.actualCostUsd;
-        if (pl.netProfitLossUsd >= 0) {
-          totalProfitUsd += pl.netProfitLossUsd;
-          profitCount += 1;
-        } else {
-          totalLossUsd += Math.abs(pl.netProfitLossUsd);
-          lossCount += 1;
+        if (pl.hasCostEntered) {
+          costedSellingUsd += pl.sellingUsd;
+          totalActualCostUsd += pl.actualCostUsd;
+          if (pl.netProfitLossUsd >= 0) {
+            totalProfitUsd += pl.netProfitLossUsd;
+            profitCount += 1;
+          } else {
+            totalLossUsd += Math.abs(pl.netProfitLossUsd);
+            lossCount += 1;
+          }
         }
       } else {
         totalSellingJpy += pl.sellingJpy;
-        totalActualCostJpy += pl.actualCostJpy;
-        if (pl.netProfitLossJpy >= 0) {
-          totalProfitJpy += pl.netProfitLossJpy;
-          profitCount += 1;
-        } else {
-          totalLossJpy += Math.abs(pl.netProfitLossJpy);
-          lossCount += 1;
+        if (pl.hasCostEntered) {
+          costedSellingJpy += pl.sellingJpy;
+          totalActualCostJpy += pl.actualCostJpy;
+          if (pl.netProfitLossJpy >= 0) {
+            totalProfitJpy += pl.netProfitLossJpy;
+            profitCount += 1;
+          } else {
+            totalLossJpy += Math.abs(pl.netProfitLossJpy);
+            lossCount += 1;
+          }
         }
       }
       if (pl.hasCostEntered) costedCount += 1;
@@ -212,13 +220,17 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       }
     });
 
-    const netProfitLossJpy = totalSellingJpy - totalActualCostJpy;
-    const netProfitLossUsd = roundUsd(totalSellingUsd - totalActualCostUsd);
+    const netProfitLossJpy = costedSellingJpy - totalActualCostJpy;
+    const netProfitLossUsd = roundUsd(costedSellingUsd - totalActualCostUsd);
     const netMarginPct =
-      totalSellingJpy > 0
-        ? Math.round((netProfitLossJpy / totalSellingJpy) * 1000) / 10
-        : totalSellingUsd > 0
-        ? Math.round((netProfitLossUsd / totalSellingUsd) * 1000) / 10
+      costedSellingJpy > 0
+        ? Math.round((netProfitLossJpy / costedSellingJpy) * 1000) / 10
+        : totalActualCostJpy > 0
+        ? -100
+        : costedSellingUsd > 0
+        ? Math.round((netProfitLossUsd / costedSellingUsd) * 1000) / 10
+        : totalActualCostUsd > 0
+        ? -100
         : 0;
     const collectionRatePct =
       totalSellingJpy > 0
@@ -672,47 +684,56 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                     </div>
                   </div>
 
-                  <div
-                    className={`border-2 rounded-lg p-2.5 ${
-                      analytics.netProfitLossJpy >= 0
-                        ? 'border-emerald-500 bg-emerald-50/80'
-                        : 'border-rose-500 bg-rose-50'
-                    }`}
-                  >
-                    <div
-                      className={`text-[9.5px] font-extrabold uppercase flex items-center justify-between ${
-                        analytics.netProfitLossJpy >= 0 ? 'text-emerald-900' : 'text-rose-900'
-                      }`}
-                    >
-                      <span>Net {analytics.netProfitLossJpy >= 0 ? 'Profit' : 'Loss'}</span>
-                      {analytics.netProfitLossJpy >= 0 ? (
-                        <TrendingUp className="w-3.5 h-3.5 text-emerald-700" />
-                      ) : (
-                        <TrendingDown className="w-3.5 h-3.5 text-rose-700" />
-                      )}
-                    </div>
-                    <div
-                      className={`text-base font-mono font-extrabold mt-0.5 tabular-nums ${
-                        analytics.netProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-700'
-                      }`}
-                    >
-                      {analytics.netProfitLossJpy >= 0 ? '+' : '-'}¥
-                      {Math.abs(analytics.netProfitLossJpy).toLocaleString()}
-                    </div>
-                    {analytics.usdInvoiceCount > 0 && (
+                  {(() => {
+                    const hasHeadlineLoss =
+                      analytics.netProfitLossJpy < 0 ||
+                      (analytics.netProfitLossJpy === 0 &&
+                        analytics.totalActualCostJpy === 0 &&
+                        analytics.netProfitLossUsd < 0);
+                    return (
                       <div
-                        className={`text-[10.5px] font-mono font-extrabold tabular-nums ${
-                          analytics.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                        className={`border-2 rounded-lg p-2.5 ${
+                          !hasHeadlineLoss
+                            ? 'border-emerald-500 bg-emerald-50/80'
+                            : 'border-rose-500 bg-rose-50'
                         }`}
                       >
-                        + {analytics.netProfitLossUsd >= 0 ? '+' : '-'}
-                        {formatInvoiceAmount(Math.abs(analytics.netProfitLossUsd), 'USD')} USD
+                        <div
+                          className={`text-[9.5px] font-extrabold uppercase flex items-center justify-between ${
+                            !hasHeadlineLoss ? 'text-emerald-900' : 'text-rose-900'
+                          }`}
+                        >
+                          <span>Net {!hasHeadlineLoss ? 'Profit' : 'Loss'}</span>
+                          {!hasHeadlineLoss ? (
+                            <TrendingUp className="w-3.5 h-3.5 text-emerald-700" />
+                          ) : (
+                            <TrendingDown className="w-3.5 h-3.5 text-rose-700" />
+                          )}
+                        </div>
+                        <div
+                          className={`text-base font-mono font-extrabold mt-0.5 tabular-nums ${
+                            analytics.netProfitLossJpy >= 0 ? 'text-emerald-800' : 'text-rose-700'
+                          }`}
+                        >
+                          {analytics.netProfitLossJpy >= 0 ? '+' : '-'}¥
+                          {Math.abs(analytics.netProfitLossJpy).toLocaleString()}
+                        </div>
+                        {analytics.usdInvoiceCount > 0 && (
+                          <div
+                            className={`text-[10.5px] font-mono font-extrabold tabular-nums ${
+                              analytics.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            USD: {analytics.netProfitLossUsd >= 0 ? '+' : '-'}
+                            {formatInvoiceAmount(Math.abs(analytics.netProfitLossUsd), 'USD')}
+                          </div>
+                        )}
+                        <div className="text-[9.5px] font-bold text-slate-700 mt-0.5">
+                          Net Margin: {analytics.netMarginPct}% ({analytics.costedCount} costed)
+                        </div>
                       </div>
-                    )}
-                    <div className="text-[9.5px] font-bold text-slate-700 mt-0.5">
-                      Net Margin: {analytics.netMarginPct}%
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Row 2: Payment Collection, Overdue, Approaching & SL Outflow */}
@@ -1201,17 +1222,26 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                 )}
                               </td>
                               <td className="p-1.5 border-r border-slate-200 text-right font-mono tabular-nums">
-                                <div
-                                  className={`font-extrabold ${
-                                    pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
-                                  }`}
-                                >
-                                  {pl.netProfitLossAmount >= 0 ? '+' : '-'}
-                                  {formatInvoiceAmount(Math.abs(pl.netProfitLossAmount), pl.currency)}
-                                </div>
-                                <div className="text-[8.5px] text-slate-500">
-                                  {pl.hasCostEntered ? `${pl.marginPct}%` : 'Est. (No Cost)'}
-                                </div>
+                                {pl.hasCostEntered ? (
+                                  <>
+                                    <div
+                                      className={`font-extrabold ${
+                                        pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
+                                      }`}
+                                    >
+                                      {pl.netProfitLossAmount >= 0 ? '+' : '-'}
+                                      {formatInvoiceAmount(Math.abs(pl.netProfitLossAmount), pl.currency)}
+                                    </div>
+                                    <div className="text-[8.5px] text-slate-500">
+                                      {pl.marginPct}%
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className="font-bold text-slate-400">—</div>
+                                    <div className="text-[8.5px] text-slate-400">Pending Cost</div>
+                                  </>
+                                )}
                               </td>
                               <td className="p-1.5 text-center">
                                 <span
@@ -1260,7 +1290,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                 {Math.abs(analytics.netProfitLossJpy).toLocaleString()} ({analytics.netMarginPct}%)
                                 {analytics.usdInvoiceCount > 0 && (
                                   <div className="text-[8.5px]">
-                                    +{analytics.netProfitLossUsd >= 0 ? '+' : '-'}
+                                    USD: {analytics.netProfitLossUsd >= 0 ? '+' : '-'}
                                     {formatInvoiceAmount(Math.abs(analytics.netProfitLossUsd), 'USD')}
                                   </div>
                                 )}

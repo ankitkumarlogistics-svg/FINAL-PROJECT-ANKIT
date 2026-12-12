@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AppUser, Language } from '../types';
 import { translations } from '../utils/translations';
 import { Lock, User, Eye, EyeOff, ShieldCheck, AlertCircle, ArrowRight, Clock, Ship } from 'lucide-react';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LoginPageProps {
   users: AppUser[];
@@ -178,12 +179,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             {/* Submit Button */}
             <button
               type="submit"
-              className="w-full py-2.5 px-4 bg-sky-700 hover:bg-sky-800 text-white font-bold text-sm rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 mt-2"
+              className="w-full min-h-[44px] py-2.5 px-4 bg-sky-700 hover:bg-sky-800 text-white font-bold text-sm rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 mt-2 active:scale-[0.99]"
             >
               <span>{t.loginButton}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+
+          <PWAInstallButton variant="login" />
 
           {/* Quick Demo Credentials Switcher — shown only while default demo accounts are unchanged */}
           {(() => {

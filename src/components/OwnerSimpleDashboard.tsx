@@ -430,63 +430,92 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
       {/* 2. THE 4 BIG SIMPLE QUESTION CARDS (Single-level elevation, clean typography) */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* Card 1: Net Profit / Loss with Simple Equation */}
-        <div
-          className={`rounded-xl p-5 border flex flex-col justify-between gap-3 ${
-            summary.netProfitLossJpy >= 0
-              ? 'bg-emerald-50/40 border-emerald-200'
-              : 'bg-rose-50/50 border-rose-200'
-          }`}
-        >
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-bold text-slate-800">
-                {summary.netProfitLossJpy >= 0 ? text.netProfitTitle : text.netLossTitle}
-              </span>
-              {summary.netProfitLossJpy >= 0 ? (
-                <TrendingUp className="w-5 h-5 text-emerald-700 shrink-0" />
-              ) : (
-                <TrendingDown className="w-5 h-5 text-rose-700 shrink-0" />
-              )}
-            </div>
-
+        {(() => {
+          const hasHeadlineLoss =
+            summary.netProfitLossJpy < 0 ||
+            (summary.netProfitLossJpy === 0 &&
+              summary.costedRevenueJpy === 0 &&
+              summary.netProfitLossUsd < 0);
+          const isUsdPrimary =
+            summary.costedRevenueJpy === 0 &&
+            summary.totalCostJpy === 0 &&
+            summary.usdInvoiceCount > 0;
+          return (
             <div
-              className={`text-2xl sm:text-3xl font-extrabold font-mono tabular-nums ${
-                summary.netProfitLossJpy >= 0 ? 'text-emerald-700' : 'text-rose-700'
+              className={`rounded-xl p-5 border flex flex-col justify-between gap-3 ${
+                !hasHeadlineLoss
+                  ? 'bg-emerald-50/40 border-emerald-200'
+                  : 'bg-rose-50/50 border-rose-200'
               }`}
             >
-              {summary.netProfitLossJpy >= 0 ? '+' : '-'}¥
-              {Math.abs(summary.netProfitLossJpy).toLocaleString()}
-            </div>
-            {summary.usdInvoiceCount > 0 && (
-              <div
-                className={`text-sm font-mono font-extrabold tabular-nums ${
-                  summary.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
-                }`}
-              >
-                + {summary.netProfitLossUsd >= 0 ? '+' : '-'}
-                {formatInvoiceAmount(Math.abs(summary.netProfitLossUsd), 'USD')} USD ({summary.usdInvoiceCount})
-              </div>
-            )}
-          </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-slate-800">
+                    {!hasHeadlineLoss ? text.netProfitTitle : text.netLossTitle}
+                  </span>
+                  {!hasHeadlineLoss ? (
+                    <TrendingUp className="w-5 h-5 text-emerald-700 shrink-0" />
+                  ) : (
+                    <TrendingDown className="w-5 h-5 text-rose-700 shrink-0" />
+                  )}
+                </div>
 
-          <div className="pt-3 border-t border-slate-200/80 text-xs text-slate-700 space-y-1">
-            <div className="flex items-center justify-between">
-              <span>{text.customerBill}:</span>
-              <strong className="font-mono tabular-nums">
-                ¥{summary.totalRevenueJpy.toLocaleString()}
-                {summary.usdInvoiceCount > 0 && ` + ${formatInvoiceAmount(summary.totalRevenueUsd, 'USD')}`}
-              </strong>
+                {isUsdPrimary ? (
+                  <div
+                    className={`text-2xl sm:text-3xl font-extrabold font-mono tabular-nums ${
+                      summary.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {summary.netProfitLossUsd >= 0 ? '+' : '-'}
+                    {formatInvoiceAmount(Math.abs(summary.netProfitLossUsd), 'USD')} USD
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      className={`text-2xl sm:text-3xl font-extrabold font-mono tabular-nums ${
+                        summary.netProfitLossJpy >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                      }`}
+                    >
+                      {summary.netProfitLossJpy >= 0 ? '+' : '-'}¥
+                      {Math.abs(summary.netProfitLossJpy).toLocaleString()}
+                    </div>
+                    {summary.usdInvoiceCount > 0 && (
+                      <div
+                        className={`text-sm font-mono font-extrabold tabular-nums ${
+                          summary.netProfitLossUsd >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                        }`}
+                      >
+                        USD: {summary.netProfitLossUsd >= 0 ? '+' : '-'}
+                        {formatInvoiceAmount(Math.abs(summary.netProfitLossUsd), 'USD')} ({summary.usdInvoiceCount})
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div className="pt-3 border-t border-slate-200/80 text-xs text-slate-700 space-y-1">
+                <div className="flex items-center justify-between">
+                  <span>{text.customerBill}{summary.missingCostCount > 0 ? ' (Costed)' : ''}:</span>
+                  <strong className="font-mono tabular-nums">
+                    ¥{summary.costedRevenueJpy.toLocaleString()}
+                    {summary.usdInvoiceCount > 0 && ` + ${formatInvoiceAmount(summary.costedRevenueUsd, 'USD')}`}
+                  </strong>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>{text.shippingCost}:</span>
+                  <strong className="font-mono tabular-nums text-amber-800">
+                    − ¥{summary.totalCostJpy.toLocaleString()}
+                    {summary.usdInvoiceCount > 0 && ` − ${formatInvoiceAmount(summary.totalCostUsd, 'USD')}`}
+                  </strong>
+                </div>
+                <div className="text-[11px] text-slate-500 pt-0.5">
+                  {text.formulaText}
+                  {summary.missingCostCount > 0 ? ` (${summary.missingCostCount} pending cost excluded)` : ''}
+                </div>
+              </div>
             </div>
-            <div className="flex items-center justify-between">
-              <span>{text.shippingCost}:</span>
-              <strong className="font-mono tabular-nums text-amber-800">
-                − ¥{summary.totalCostJpy.toLocaleString()}
-                {summary.usdInvoiceCount > 0 && ` − ${formatInvoiceAmount(summary.totalCostUsd, 'USD')}`}
-              </strong>
-            </div>
-            <div className="text-[11px] text-slate-500 pt-0.5">{text.formulaText}</div>
-          </div>
-        </div>
+          );
+        })()}
 
         {/* Card 2: Money Received */}
         <button
@@ -944,16 +973,20 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
 
                         <div>
                           <div className="text-[11px] text-slate-500">
-                            {pl.isLoss ? text.lossLabel : text.profitLabel}
+                            {pl.hasCostEntered ? (pl.isLoss ? text.lossLabel : text.profitLabel) : 'P&L'}
                           </div>
-                          <div
-                            className={`text-sm font-mono font-extrabold tabular-nums ${
-                              pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
-                            }`}
-                          >
-                            {pl.netProfitLossAmount >= 0 ? '+' : '-'}
-                            {formatInvoiceAmount(Math.abs(pl.netProfitLossAmount), pl.currency)}
-                          </div>
+                          {pl.hasCostEntered ? (
+                            <div
+                              className={`text-sm font-mono font-extrabold tabular-nums ${
+                                pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
+                              }`}
+                            >
+                              {pl.netProfitLossAmount >= 0 ? '+' : '-'}
+                              {formatInvoiceAmount(Math.abs(pl.netProfitLossAmount), pl.currency)}
+                            </div>
+                          ) : (
+                            <div className="text-sm font-mono font-semibold text-slate-400">—</div>
+                          )}
                         </div>
                       </div>
 

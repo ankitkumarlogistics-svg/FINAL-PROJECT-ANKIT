@@ -287,64 +287,80 @@ export const KycManagement: React.FC<KycManagementProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Module Title Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-6 md:p-8 text-white shadow-xl border border-indigo-500/20">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 rounded-full text-xs font-semibold uppercase tracking-wider">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              KYC Compliance & Party Verification
-            </div>
-            <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white flex items-center gap-3">
-              <FileCheck2 className="w-8 h-8 text-indigo-400" />
-              KYC Documents Module
-            </h1>
-            <p className="text-sm md:text-base text-slate-300 max-w-2xl leading-relaxed">
-              本人確認・荷主・荷受人登録台帳. Complete logistics party compliance registry with Shippers, Consignees, Notify Parties, secondary Also-Notify, Value Types, Incoterms, and POD/FPOD.
-            </p>
+    <div className="space-y-4">
+      {/* Module Header */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-sky-700">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>KYC Compliance &amp; Party Verification</span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {canExportExcel && (
-              <button
-                onClick={() => {
-                  if (!canExportExcel) return;
-                  exportDedicatedKycRecordsToExcel(filteredRecords);
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-all shadow-md hover:shadow-lg active:scale-95"
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                Excel Export (.xlsx)
-              </button>
-            )}
-            <button
-              onClick={handleOpenAdd}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold transition-all shadow-lg hover:shadow-indigo-500/30 active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              New KYC Verification
-            </button>
-          </div>
+          <h2 className="text-xl font-bold text-slate-900 mt-1 flex items-center gap-2">
+            <FileCheck2 className="w-5 h-5 text-sky-700 shrink-0" />
+            <span>KYC Documents Module</span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+            本人確認・荷主・荷受人登録台帳. Shippers, Consignees, Notify Parties, Also-Notify, Value Types, Incoterms, and POD/FPOD registry.
+          </p>
         </div>
 
-        {/* Stats Strip */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mt-6 pt-6 border-t border-white/10">
-          <div className="bg-white/5 backdrop-blur-sm rounded-xl p-3 md:p-4 border border-white/10">
-            <div className="text-xs text-slate-400 uppercase font-semibold">Total KYC Documents</div>
-            <div className="text-2xl font-bold text-white mt-1">{stats.total}</div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {canExportExcel && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!canExportExcel) return;
+                exportDedicatedKycRecordsToExcel(filteredRecords);
+              }}
+              className="px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+              <span>Export Excel (.xlsx)</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleOpenAdd}
+            className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New KYC Verification</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Total KYC Documents
           </div>
-          <div className="bg-emerald-500/10 backdrop-blur-sm rounded-xl p-3 md:p-4 border border-emerald-500/20">
-            <div className="text-xs text-emerald-400 uppercase font-semibold">Verified Compliance</div>
-            <div className="text-2xl font-bold text-emerald-300 mt-1">{stats.verified}</div>
+          <div className="text-2xl font-mono font-bold text-slate-900 mt-1 tabular-nums">
+            {stats.total}
           </div>
-          <div className="bg-amber-500/10 backdrop-blur-sm rounded-xl p-3 md:p-4 border border-amber-500/20">
-            <div className="text-xs text-amber-400 uppercase font-semibold">Pending Review</div>
-            <div className="text-2xl font-bold text-amber-300 mt-1">{stats.pending}</div>
+        </div>
+        <div className="bg-white border border-emerald-200 rounded-xl p-3.5 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+            Verified Compliance
           </div>
-          <div className="bg-blue-500/10 backdrop-blur-sm rounded-xl p-3 md:p-4 border border-blue-500/20">
-            <div className="text-xs text-blue-400 uppercase font-semibold">Under Inspection</div>
-            <div className="text-2xl font-bold text-blue-300 mt-1">{stats.review}</div>
+          <div className="text-2xl font-mono font-bold text-emerald-700 mt-1 tabular-nums">
+            {stats.verified}
+          </div>
+        </div>
+        <div className="bg-white border border-amber-200 rounded-xl p-3.5 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+            Pending Review
+          </div>
+          <div className="text-2xl font-mono font-bold text-amber-700 mt-1 tabular-nums">
+            {stats.pending}
+          </div>
+        </div>
+        <div className="bg-white border border-sky-200 rounded-xl p-3.5 shadow-2xs">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-sky-800">
+            Under Inspection
+          </div>
+          <div className="text-2xl font-mono font-bold text-sky-700 mt-1 tabular-nums">
+            {stats.review}
           </div>
         </div>
       </div>
@@ -439,7 +455,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 text-slate-600 font-bold uppercase tracking-wider border-b border-slate-200">
+              <thead className="bg-slate-50 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
                 <tr>
                   <th className="py-3 px-4">KYC File & Date</th>
                   <th className="py-3 px-4">Customer</th>
@@ -524,7 +540,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
                     {/* Status */}
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
                           record.status === 'VERIFIED'
                             ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                             : record.status === 'PENDING'

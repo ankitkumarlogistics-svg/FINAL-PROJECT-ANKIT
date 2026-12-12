@@ -21,9 +21,13 @@ import {
   Wallet,
   Building2,
   KeyRound,
+  ClipboardCheck,
+  Truck,
+  Banknote,
 } from 'lucide-react';
 
 import { CloudSyncStatus } from '../services/firebase';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -32,9 +36,14 @@ interface HeaderProps {
   language: Language;
   cloudStatus?: CloudSyncStatus;
   urgentCustomerCount?: number;
+  customSiPendingCount?: number;
+  sheetBackupLinked?: boolean;
+  sheetBackupActive?: boolean;
+  sheetBackupPendingCount?: number;
   onToggleLanguage: (lang: Language) => void;
   onOpenSettings: () => void;
   onOpenChangePassword: () => void;
+  onOpenGoogleSheetsBackup?: () => void;
   onExportAllExcel: () => void;
   onLogout: () => void;
 }
@@ -46,9 +55,14 @@ export const Header: React.FC<HeaderProps> = ({
   language,
   cloudStatus,
   urgentCustomerCount = 0,
+  customSiPendingCount = 0,
+  sheetBackupLinked = false,
+  sheetBackupActive = false,
+  sheetBackupPendingCount = 0,
   onToggleLanguage,
   onOpenSettings,
   onOpenChangePassword,
+  onOpenGoogleSheetsBackup,
   onExportAllExcel,
   onLogout,
 }) => {
@@ -79,6 +93,17 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <Ship className="w-4 h-4 shrink-0" />,
     },
     {
+      id: 'customSi',
+      label: 'Custom & SI',
+      icon: <ClipboardCheck className="w-4 h-4 shrink-0" />,
+      alertCount: customSiPendingCount,
+    },
+    {
+      id: 'drayage',
+      label: 'Drayage',
+      icon: <Truck className="w-4 h-4 shrink-0" />,
+    },
+    {
       id: 'quotations',
       label: 'Quotations',
       icon: <FileText className="w-4 h-4 shrink-0" />,
@@ -105,6 +130,11 @@ export const Header: React.FC<HeaderProps> = ({
       icon: <FileCheck2 className="w-4 h-4 shrink-0" />,
     },
     {
+      id: 'salary',
+      label: 'Salary',
+      icon: <Banknote className="w-4 h-4 shrink-0" />,
+    },
+    {
       id: 'masters',
       label: 'Masters',
       icon: <Database className="w-4 h-4 shrink-0" />,
@@ -118,13 +148,14 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Tier 1: Workspace Identity & Global Utilities */}
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 border-b border-slate-100">
         <div className="flex items-center justify-between gap-2 sm:gap-4 h-14">
-          {/* Left: Mobile Menu Button + Neutral Workspace Portal Title (No company logo/name in GUI) */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          {/* Left: Mobile Menu Button + Neutral Workspace Portal Title */}
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="lg:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg focus:outline-none shrink-0"
+              className="lg:hidden min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg focus:outline-none shrink-0"
               title="Toggle Menu"
+              aria-label="Toggle Menu"
             >
               {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -132,16 +163,19 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               type="button"
               onClick={() => handleTabClick('dashboard')}
-              className="flex items-center gap-2.5 text-left select-none group min-w-0"
+              className="flex items-center gap-2 text-left select-none group min-w-0"
             >
               <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:bg-sky-800 transition-colors">
                 <Ship className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-sm font-bold text-slate-900 tracking-tight truncate">
+                <div className="text-sm font-bold text-slate-900 tracking-tight truncate sm:hidden">
+                  Yokohama Freight
+                </div>
+                <div className="text-sm font-bold text-slate-900 tracking-tight truncate hidden sm:block">
                   Freight Operations &amp; Accounting
                 </div>
-                <div className="text-[10px] font-medium text-slate-500 hidden sm:block truncate">
+                <div className="text-[10px] font-medium text-slate-500 hidden md:block truncate">
                   Freight Quotations, Bookings, Invoices &amp; Customer Payments
                 </div>
               </div>
@@ -150,8 +184,8 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Right Header Actions */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {/* Language Switcher */}
-            <div className="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200 shrink-0">
+            {/* Language Switcher (Desktop/Tablet header; mobile has it in drawer) */}
+            <div className="hidden sm:flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200 shrink-0">
               <button
                 type="button"
                 onClick={() => onToggleLanguage('en')}
@@ -178,7 +212,7 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Cloud Synced Status */}
             <div
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
+              className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all ${
                 cloudStatus?.isConnected !== false
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : 'bg-amber-50 border-amber-200 text-amber-900'
@@ -190,20 +224,59 @@ export const Header: React.FC<HeaderProps> = ({
                   cloudStatus?.isConnected !== false ? 'text-emerald-700' : 'text-amber-700'
                 }`}
               />
-              <span className="hidden sm:inline">
+              <span>
                 {cloudStatus?.isConnected !== false ? 'Cloud Synced' : 'Connecting...'}
               </span>
-              <span className="sm:hidden text-[11px]">
-                {cloudStatus?.isConnected !== false ? 'Sync' : '...'}
-              </span>
             </div>
+
+            {/* Install Mobile App Trigger (auto-hidden when already installed) */}
+            <PWAInstallButton variant="header" />
+
+            {/* Google Sheets Live Backup Trigger */}
+            {onOpenGoogleSheetsBackup && (
+              <button
+                type="button"
+                onClick={onOpenGoogleSheetsBackup}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+                  sheetBackupActive
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
+                    : sheetBackupLinked
+                    ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                    : 'bg-sky-50 border-sky-200 text-sky-900 hover:bg-sky-100'
+                }`}
+                title="Google Sheets Live Data Backup (One-Way Backup Only)"
+              >
+                <FileSpreadsheet
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    sheetBackupActive
+                      ? 'text-emerald-700'
+                      : sheetBackupLinked
+                      ? 'text-amber-700'
+                      : 'text-sky-700'
+                  }`}
+                />
+                <span className="hidden md:inline">
+                  {sheetBackupActive
+                    ? 'Sheet Backup'
+                    : sheetBackupLinked
+                    ? 'Reconnect Sheet'
+                    : 'Sheet Backup'}
+                </span>
+                <span className="md:hidden text-[11px]">Sheet</span>
+                {sheetBackupPendingCount > 0 && (
+                  <span className="px-1 py-0.2 rounded bg-amber-600 text-white text-[10px] font-mono font-bold tabular-nums">
+                    {sheetBackupPendingCount}
+                  </span>
+                )}
+              </button>
+            )}
 
             {/* Export All Excel Button (Strictly requires Admin or Excel Export permission) */}
             {perms.canExportExcel && (
               <button
                 type="button"
                 onClick={onExportAllExcel}
-                className="hidden sm:flex px-2.5 py-1 text-xs font-semibold text-emerald-950 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition-colors items-center gap-1 whitespace-nowrap"
+                className="hidden sm:flex px-2.5 py-1 text-xs font-semibold text-emerald-950 bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 rounded-lg transition-colors items-center gap-1 whitespace-nowrap shrink-0"
                 title="Download all Bookings, Quotations & Invoices into Excel"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-800" />
@@ -211,17 +284,16 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Document Letterhead, Logo & Bank Settings Modal Trigger (Admin Only) */}
+            {/* Document Letterhead, Logo & Bank Settings Modal Trigger (Admin Only - Desktop) */}
             {isAdmin && (
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors shrink-0 whitespace-nowrap"
+                className="hidden md:flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg transition-colors shrink-0 whitespace-nowrap"
                 title="Configure Document Letterhead, Logo & Bank Details for PDFs"
               >
                 <Building2 className="w-3.5 h-3.5 text-sky-700" />
-                <span className="hidden md:inline">Document Branding &amp; Bank</span>
-                <span className="md:hidden">Branding</span>
+                <span>Document Branding &amp; Bank</span>
               </button>
             )}
 
@@ -241,7 +313,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={onOpenChangePassword}
-                  className="flex items-center gap-1 px-2 py-1 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
+                  className="hidden sm:flex items-center gap-1 px-2 py-1 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap"
                   title="Change My Password"
                 >
                   <KeyRound className="w-3.5 h-3.5 text-sky-700" />
@@ -251,8 +323,9 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                  className="p-2 sm:p-1.5 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                   title={t.logout}
+                  aria-label="Logout"
                 >
                   <LogOut className="w-4 h-4" />
                 </button>
@@ -384,6 +457,29 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
+          {onOpenGoogleSheetsBackup && (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenGoogleSheetsBackup();
+                setIsMobileMenuOpen(false);
+              }}
+              className="w-full flex items-center justify-between px-3 py-2.5 text-sm bg-emerald-50 text-emerald-900 border border-emerald-200 hover:bg-emerald-100 rounded-lg font-bold"
+            >
+              <div className="flex items-center gap-2.5">
+                <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                <span>Google Sheets Live Backup</span>
+              </div>
+              <span className="text-xs font-semibold">
+                {sheetBackupActive ? 'Active' : sheetBackupLinked ? 'Reconnect' : 'Setup'}
+              </span>
+            </button>
+          )}
+
+          <div>
+            <PWAInstallButton variant="drawer" />
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -399,18 +495,40 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="text-xs text-sky-700 font-semibold">Update</span>
           </button>
 
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
-            {perms.canExportExcel ? (
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200">
               <button
                 type="button"
-                onClick={onExportAllExcel}
-                className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-emerald-950 bg-emerald-200 rounded-lg"
+                onClick={() => onToggleLanguage('en')}
+                className={`px-2 py-1 text-xs font-bold rounded ${
+                  language === 'en' ? 'bg-sky-700 text-white' : 'text-slate-600'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => onToggleLanguage('ja')}
+                className={`px-2 py-1 text-xs font-bold rounded ${
+                  language === 'ja' ? 'bg-sky-700 text-white' : 'text-slate-600'
+                }`}
+              >
+                JP
+              </button>
+            </div>
+
+            {perms.canExportExcel && (
+              <button
+                type="button"
+                onClick={() => {
+                  onExportAllExcel();
+                  setIsMobileMenuOpen(false);
+                }}
+                className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-emerald-950 bg-emerald-200 rounded-lg"
               >
                 <FileSpreadsheet className="w-4 h-4" />
-                <span>Export All to Excel</span>
+                <span>Excel</span>
               </button>
-            ) : (
-              <span className="text-[11px] text-slate-400 font-medium">Excel export locked</span>
             )}
 
             <button

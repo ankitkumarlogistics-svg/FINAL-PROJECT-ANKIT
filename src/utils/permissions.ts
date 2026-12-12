@@ -3,11 +3,14 @@ import { ActiveTab, AppUser, UserPermissions } from '../types';
 export const ADMIN_PERMISSIONS: UserPermissions = {
   viewDashboard: true,
   viewBookings: true,
+  viewCustomSi: true,
+  viewDrayage: true,
   viewQuotations: true,
   viewInvoices: true,
   viewCustomerPayments: true,
   viewCustomers: true,
   viewKyc: true,
+  viewSalary: true,
   viewMasters: true,
   viewProfitLoss: true,
   editInvoiceCosting: true,
@@ -17,11 +20,14 @@ export const ADMIN_PERMISSIONS: UserPermissions = {
 export const DEFAULT_STAFF_PERMISSIONS: UserPermissions = {
   viewDashboard: true,
   viewBookings: true,
+  viewCustomSi: true,
+  viewDrayage: true,
   viewQuotations: true,
   viewInvoices: true,
   viewCustomerPayments: true,
   viewCustomers: true,
   viewKyc: true,
+  viewSalary: false,
   viewMasters: true,
   viewProfitLoss: false,
   editInvoiceCosting: false,
@@ -33,11 +39,14 @@ export function getEffectivePermissions(user?: AppUser | null): UserPermissions 
     return {
       viewDashboard: false,
       viewBookings: false,
+      viewCustomSi: false,
+      viewDrayage: false,
       viewQuotations: false,
       viewInvoices: false,
       viewCustomerPayments: false,
       viewCustomers: false,
       viewKyc: false,
+      viewSalary: false,
       viewMasters: false,
       viewProfitLoss: false,
       editInvoiceCosting: false,
@@ -51,11 +60,14 @@ export function getEffectivePermissions(user?: AppUser | null): UserPermissions 
   return {
     viewDashboard: p?.viewDashboard ?? DEFAULT_STAFF_PERMISSIONS.viewDashboard,
     viewBookings: p?.viewBookings ?? DEFAULT_STAFF_PERMISSIONS.viewBookings,
+    viewCustomSi: p?.viewCustomSi ?? DEFAULT_STAFF_PERMISSIONS.viewCustomSi,
+    viewDrayage: p?.viewDrayage ?? DEFAULT_STAFF_PERMISSIONS.viewDrayage,
     viewQuotations: p?.viewQuotations ?? DEFAULT_STAFF_PERMISSIONS.viewQuotations,
     viewInvoices: p?.viewInvoices ?? DEFAULT_STAFF_PERMISSIONS.viewInvoices,
     viewCustomerPayments: p?.viewCustomerPayments ?? DEFAULT_STAFF_PERMISSIONS.viewCustomerPayments,
     viewCustomers: p?.viewCustomers ?? DEFAULT_STAFF_PERMISSIONS.viewCustomers,
     viewKyc: p?.viewKyc ?? DEFAULT_STAFF_PERMISSIONS.viewKyc,
+    viewSalary: Boolean(p?.viewSalary),
     viewMasters: p?.viewMasters ?? DEFAULT_STAFF_PERMISSIONS.viewMasters,
     viewProfitLoss: p?.viewProfitLoss ?? DEFAULT_STAFF_PERMISSIONS.viewProfitLoss,
     editInvoiceCosting: p?.editInvoiceCosting ?? DEFAULT_STAFF_PERMISSIONS.editInvoiceCosting,
@@ -73,6 +85,10 @@ export function canAccessTab(user: AppUser | null | undefined, tab: ActiveTab): 
       return perms.viewDashboard;
     case 'bookings':
       return perms.viewBookings;
+    case 'customSi':
+      return perms.viewCustomSi;
+    case 'drayage':
+      return perms.viewDrayage;
     case 'quotations':
       return perms.viewQuotations;
     case 'invoices':
@@ -83,6 +99,8 @@ export function canAccessTab(user: AppUser | null | undefined, tab: ActiveTab): 
       return perms.viewCustomers;
     case 'kyc':
       return perms.viewKyc;
+    case 'salary':
+      return perms.viewSalary;
     case 'masters':
       return perms.viewMasters;
     case 'admin':
@@ -99,11 +117,14 @@ export function getFirstAllowedTab(user: AppUser | null | undefined): ActiveTab 
   const orderedTabs: ActiveTab[] = [
     'dashboard',
     'bookings',
+    'customSi',
+    'drayage',
     'quotations',
     'invoices',
     'customerPayments',
     'customers',
     'kyc',
+    'salary',
     'masters',
   ];
   for (const tab of orderedTabs) {

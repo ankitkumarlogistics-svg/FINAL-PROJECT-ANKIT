@@ -1,9 +1,12 @@
 import * as XLSX from 'xlsx';
 import {
   BookingConfirmation,
+  CustomSiRecord,
+  DrayageRecord,
   FreightInvoice,
   KycRecord,
   Quotation,
+  SalaryRecord,
 } from '../types';
 import {
   computeCustomerInvoiceFinance,
@@ -27,6 +30,7 @@ export const exportAllRecordsToExcel = (
     'Shipment No': b.shipmentNo || '',
     'B/L No': b.blNo || '',
     'Status': b.status,
+    'Custom By': b.customBy === 'YOKOHAMA_TRADING' ? 'Yokohama Trading' : b.customBy === 'CUSTOMER' ? 'Customer' : 'Not Selected',
     'Date': b.date,
     'Customer Company': b.customerCompany,
     'Forwarder Company': b.forwarderCompany || '',
@@ -105,10 +109,11 @@ export const exportAllRecordsToExcel = (
         'Shipping Line': inv.shippingCompany,
         'Route': `${inv.portFrom} -> ${inv.portTo}`,
         'Invoice Currency': pl.currency,
+        'Cost Status': pl.hasCostEntered ? 'Entered' : 'Cost Pending',
         'Selling Price': pl.sellingAmount,
-        'Actual Cost': pl.actualCostAmount,
-        'Net Profit / Loss': pl.netProfitLossAmount,
-        'Margin (%)': pl.marginPct,
+        'Actual Cost': pl.hasCostEntered ? pl.actualCostAmount : 0,
+        'Net Profit / Loss': pl.hasCostEntered ? pl.netProfitLossAmount : 0,
+        'Margin (%)': pl.hasCostEntered ? pl.marginPct : 0,
         'Unplanned / Penalty Entries': pl.extraOrPenaltyCount,
       };
     });
@@ -209,7 +214,8 @@ export const exportAllRecordsToExcel = (
     { Metric: 'Total Invoice Records', Value: invoices.length },
     { Metric: 'Invoices With Actual Cost', Value: pl.costEnteredCount },
     { Metric: 'Invoices Missing Actual Cost', Value: pl.missingCostCount },
-    { Metric: 'Total Selling Amount (JPY)', Value: `¥${pl.totalRevenueJpy.toLocaleString()}` },
+    { Metric: 'Total Selling Amount (JPY - All Billed)', Value: `¥${pl.totalRevenueJpy.toLocaleString()}` },
+    { Metric: 'Costed Shipments Selling (JPY)', Value: `¥${pl.costedRevenueJpy.toLocaleString()}` },
     { Metric: 'Total Actual Cost (JPY)', Value: `¥${pl.totalCostJpy.toLocaleString()}` },
     { Metric: 'Total Profit (JPY)', Value: `¥${pl.totalProfitJpy.toLocaleString()}` },
     { Metric: 'Total Loss (JPY)', Value: `¥${pl.totalLossJpy.toLocaleString()}` },
@@ -219,7 +225,8 @@ export const exportAllRecordsToExcel = (
     ...(pl.usdInvoiceCount > 0
       ? [
           { Metric: 'USD-Only Invoices Count', Value: pl.usdInvoiceCount },
-          { Metric: 'Total Selling Amount (USD)', Value: formatInvoiceAmount(pl.totalRevenueUsd, 'USD') },
+          { Metric: 'Total Selling Amount (USD - All Billed)', Value: formatInvoiceAmount(pl.totalRevenueUsd, 'USD') },
+          { Metric: 'Costed Shipments Selling (USD)', Value: formatInvoiceAmount(pl.costedRevenueUsd, 'USD') },
           { Metric: 'Total Actual Cost (USD)', Value: formatInvoiceAmount(pl.totalCostUsd, 'USD') },
           { Metric: 'Overall Net Profit / Loss (USD)', Value: formatInvoiceAmount(pl.netProfitLossUsd, 'USD') },
           { Metric: 'Customer Collected (USD)', Value: formatInvoiceAmount(pl.collectedCustomerUsd, 'USD') },
@@ -269,6 +276,7 @@ export const exportBookingsToExcel = (bookings: BookingConfirmation[]): void => 
     'Shipment No': b.shipmentNo || '',
     'B/L No': b.blNo || '',
     'Status': b.status,
+    'Custom By': b.customBy === 'YOKOHAMA_TRADING' ? 'Yokohama Trading' : b.customBy === 'CUSTOMER' ? 'Customer' : 'Not Selected',
     'Date': b.date,
     'Customer Company': b.customerCompany,
     'Forwarder Company': b.forwarderCompany || '',
@@ -418,4 +426,79 @@ export const exportKycToExcel = (bookings: BookingConfirmation[]): void => {
   XLSX.utils.book_append_sheet(wb, ws, 'KYC Verification Records');
   const dateStr = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `Yokohama_KYC_Verification_${dateStr}.xlsx`);
+};
+
+export const exportCustomSiToExcel = (
+  rows: Array<{ booking: BookingConfirmation; record: CustomSiRecord }>
+): void => {
+  const wb = XLSX.utils.book_new();
+  const data = rows.map(({ booking, record }) => ({
+    'Booking No': booking.bookingNumber,
+    'Customer Name': booking.customerCompany,
+    'Vessel / Voyage': `${booking.vessel || ''} ${booking.voyage || ''}`.trim(),
+    'Route': `${booking.pol || booking.por || ''} -> ${booking.pod || booking.fpod || ''}`,
+    'CY Cut Date': booking.cyCutDate || '',
+    'ETD': booking.etd || '',
+    'DOC Received': record.docReceivedStatus,
+    'Custom Status': record.customStatus || '',
+    'B/L Status': record.blStatus || '',
+    'Google Drive Link': record.googleDriveLink || '',
+    'Remarks': record.remarks || '',
+  }));
+  const ws = XLSX.utils.json_to_sheet(data);
+  XLSX.utils.book_append_sheet(wb, ws, 'Custom & SI');
+  const dateStr = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `Yokohama_Custom_SI_${dateStr}.xlsx`);
+};
+
+export const exportDrayagesToExcel = (drayages: DrayageRecord[]): void => {
+  const wb = XLSX.utils.book_new();
+  const data = drayages.map((d) => ({
+    'Drayage No': d.drayageNo,
+    'Date': d.date,
+    'Booking No': d.bookingNo,
+    'Customer': d.customerCompany,
+    'Trucking Company': d.truckingCompany,
+    'Container No': d.containerNo,
+    'Size': d.containerSize,
+    'Pickup Location': d.pickupLocation,
+    'Delivery Location (CY)': d.deliveryLocation,
+    'Pickup Date': d.pickupDate,
+    'Delivery Date': d.deliveryDate,
+    'CY Cut Date': d.cyCutDate,
+    'Drayage Cost (JPY)': d.drayageCostJpy,
+    'Selling Rate (JPY)': d.sellingRateJpy,
+    'Margin (JPY)': (d.sellingRateJpy || 0) - (d.drayageCostJpy || 0),
+    'Status': d.status,
+    'Driver Contact': d.driverContact || '',
+    'Remarks': d.remarks || '',
+  }));
+  const ws = XLSX.utils.json_to_sheet(data);
+  XLSX.utils.book_append_sheet(wb, ws, 'Drayage');
+  const dateStr = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `Yokohama_Drayage_${dateStr}.xlsx`);
+};
+
+export const exportSalariesToExcel = (salaries: SalaryRecord[]): void => {
+  const wb = XLSX.utils.book_new();
+  const data = salaries.map((s) => ({
+    'Salary Month': s.salaryMonth,
+    'Employee Code': s.employeeCode,
+    'Employee Name': s.employeeName,
+    'Department': s.department,
+    'Designation': s.designation,
+    'Basic Salary (JPY)': s.basicSalaryJpy,
+    'Allowances (JPY)': s.allowancesJpy,
+    'Overtime (JPY)': s.overtimeJpy,
+    'Deductions (JPY)': s.deductionsJpy,
+    'Net Salary (JPY)': s.netSalaryJpy,
+    'Payment Method': s.paymentMethod,
+    'Payment Date': s.paymentDate || '',
+    'Status': s.status,
+    'Remarks': s.remarks || '',
+  }));
+  const ws = XLSX.utils.json_to_sheet(data);
+  XLSX.utils.book_append_sheet(wb, ws, 'Salaries');
+  const dateStr = new Date().toISOString().slice(0, 10);
+  XLSX.writeFile(wb, `Yokohama_Salaries_${dateStr}.xlsx`);
 };

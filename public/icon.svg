@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#0c4a6e" />
+    </linearGradient>
+    <linearGradient id="hullGrad" x1="112" y1="260" x2="400" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0284c7" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <circle cx="256" cy="256" r="176" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="6" />
+  <!-- Cargo Stack / Bridge -->
+  <rect x="176" y="148" width="160" height="44" rx="8" fill="#e0f2fe" />
+  <rect x="150" y="198" width="100" height="46" rx="8" fill="#bae6fd" />
+  <rect x="262" y="198" width="100" height="46" rx="8" fill="#7dd3fc" />
+  <!-- Bridge Window -->
+  <rect x="206" y="162" width="100" height="14" rx="4" fill="#0f172a" />
+  <!-- Vessel Hull -->
+  <path d="M116 258H396L364 334C358 348 344 358 328 358H184C168 358 154 348 148 334L116 258Z" fill="url(#hullGrad)" />
+  <path d="M132 282H380" stroke="#e0f2fe" stroke-opacity="0.55" stroke-width="8" stroke-linecap="round" />
+  <!-- Ocean Wave -->
+  <path d="M112 386C138 370 164 370 190 386C216 402 242 402 268 386C294 370 320 370 346 386C364 397 382 397 400 386" stroke="#7dd3fc" stroke-width="12" stroke-linecap="round" />
+</svg>
