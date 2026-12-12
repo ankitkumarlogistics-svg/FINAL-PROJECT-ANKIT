@@ -1,11 +1,12 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { AppUser, UserRole, UserPermissions, Language } from '../types';
+import { AppUser, UserRole, UserPermissions, Language, ActivityLogEntry } from '../types';
 import { translations } from '../utils/translations';
 import {
   ADMIN_PERMISSIONS,
   DEFAULT_STAFF_PERMISSIONS,
   getEffectivePermissions,
 } from '../utils/permissions';
+import { formatInvoiceCreatedDateTime } from '../utils/interconnection';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import {
   Users,
@@ -28,6 +29,8 @@ import {
   CheckCircle2,
   Loader2,
   Pencil,
+  History,
+  UserCog,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { downloadElementAsPdf } from '../utils/pdfExport';
@@ -38,6 +41,7 @@ interface AdminTeamManagementProps {
   currentUser: AppUser | null;
   language?: Language;
   canExportExcel?: boolean;
+  activityLogs?: ActivityLogEntry[];
   onAddUser: (user: AppUser) => void;
   onUpdateUser: (user: AppUser) => void;
   onDeleteUser: (userId: string) => void;
@@ -63,14 +67,22 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
   currentUser,
   language = 'en',
   canExportExcel = true,
+  activityLogs = [],
   onAddUser,
   onUpdateUser,
   onDeleteUser,
   onOpenChangePassword,
 }) => {
   const t = translations[language];
+  const [activeSubTab, setActiveSubTab] = useState<'accounts' | 'activity'>('accounts');
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
+
+  // Activity Log filters
+  const [logScopeFilter, setLogScopeFilter] = useState<'ALL' | 'STAFF_ONLY' | 'ADMIN_ONLY'>('ALL');
+  const [logUserFilter, setLogUserFilter] = useState<string>('ALL');
+  const [logModuleFilter, setLogModuleFilter] = useState<string>('ALL');
+  const [logSearch, setLogSearch] = useState('');
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newUserId, setNewUserId] = useState('');
@@ -381,45 +393,124 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
   const staffCount = users.filter((u) => u.role === 'STAFF').length;
   const activeCount = users.filter((u) => u.status === 'ACTIVE').length;
 
+  const staffLogsCount = useMemo(
+    () => activityLogs.filter((l) => l.userRole === 'STAFF').length,
+    [activityLogs]
+  );
+
+  const distinctLogUsers = useMemo(() => {
+    const names = new Set<string>();
+    activityLogs.forEach((l) => {
+      if (l.userName) names.add(l.userName);
+    });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [activityLogs]);
+
+  const distinctLogModules = useMemo(() => {
+    const mods = new Set<string>();
+    activityLogs.forEach((l) => {
+      if (l.module) mods.add(l.module);
+    });
+    return Array.from(mods).sort((a, b) => a.localeCompare(b));
+  }, [activityLogs]);
+
+  const filteredActivityLogs = useMemo(() => {
+    const q = logSearch.toLowerCase().trim();
+    return activityLogs.filter((log) => {
+      if (logScopeFilter === 'STAFF_ONLY' && log.userRole !== 'STAFF') return false;
+      if (logScopeFilter === 'ADMIN_ONLY' && log.userRole !== 'ADMIN') return false;
+      if (logUserFilter !== 'ALL' && log.userName !== logUserFilter) return false;
+      if (logModuleFilter !== 'ALL' && log.module !== logModuleFilter) return false;
+      if (!q) return true;
+      return (
+        log.userName.toLowerCase().includes(q) ||
+        log.userId.toLowerCase().includes(q) ||
+        log.module.toLowerCase().includes(q) ||
+        log.recordRef.toLowerCase().includes(q) ||
+        log.summary.toLowerCase().includes(q)
+      );
+    });
+  }, [activityLogs, logScopeFilter, logUserFilter, logModuleFilter, logSearch]);
+
+  const handleExportActivityExcel = () => {
+    if (!canExportExcel && currentUser?.role !== 'ADMIN') return;
+    const rows = filteredActivityLogs.map((log, idx) => ({
+      'No.': idx + 1,
+      'Date & Time': formatInvoiceCreatedDateTime(log.timestamp) || log.timestamp,
+      'Team Member Name': log.userName,
+      'User ID': log.userId,
+      Role: log.userRole,
+      Action: log.action,
+      Module: log.module,
+      'Record Ref': log.recordRef,
+      Summary: log.summary,
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Team_Change_Log');
+    XLSX.writeFile(wb, `Team_Change_Log_${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
+
+  const getActionBadgeClass = (action: ActivityLogEntry['action']) => {
+    switch (action) {
+      case 'CREATE':
+        return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      case 'PAYMENT':
+        return 'bg-sky-50 text-sky-800 border-sky-200';
+      case 'DELETE':
+        return 'bg-rose-50 text-rose-800 border-rose-200';
+      case 'STATUS':
+        return 'bg-amber-50 text-amber-800 border-amber-200';
+      case 'DUPLICATE':
+        return 'bg-indigo-50 text-indigo-800 border-indigo-200';
+      default:
+        return 'bg-slate-100 text-slate-800 border-slate-200';
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Top Banner */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl p-4 sm:p-5 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-sky-700 font-bold text-xs uppercase tracking-wider">
             <ShieldCheck className="w-4 h-4 text-sky-700" />
             <span>Administrator Control Center</span>
           </div>
-          <h2 className="text-xl font-bold text-slate-900 mt-1">
-            Team & User Access Control
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-1">
+            Team Access &amp; Change Activity Log
           </h2>
           <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
-            Authorize team staff to create bookings, trucking sheets, and invoices. All user credentials and passwords are encrypted and saved securely to Cloud Firestore.
+            Manage team logins &amp; module permissions, and track every change recorded by user name across the system.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
           {onOpenChangePassword && (
             <button
               type="button"
               onClick={onOpenChangePassword}
-              className="px-3 py-2 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-lg flex items-center gap-1.5 transition-colors"
+              className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 transition-colors"
               title="Change your own login password"
             >
-              <KeyRound className="w-3.5 h-3.5 text-amber-700" />
-              <span>Change My Password</span>
+              <KeyRound className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+              <span className="truncate">My Password</span>
             </button>
           )}
 
           {(canExportExcel || currentUser?.role === 'ADMIN') && (
             <button
               type="button"
-              onClick={handleExportTeamExcel}
-              className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors"
-              title="Download confidential team roster"
+              onClick={
+                activeSubTab === 'activity' ? handleExportActivityExcel : handleExportTeamExcel
+              }
+              className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 transition-colors"
+              title="Download Excel report"
             >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Export Roster</span>
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span className="truncate">
+                {activeSubTab === 'activity' ? 'Export Log' : 'Export Roster'}
+              </span>
             </button>
           )}
 
@@ -427,13 +518,13 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
             type="button"
             onClick={handleDownloadAuditPdf}
             disabled={isExportingPdf}
-            className="px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg flex items-center gap-1.5 transition-colors"
+            className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 transition-colors"
             title="Download security audit PDF"
           >
             {isExportingPdf ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-700" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-700 shrink-0" />
             ) : (
-              <Download className="w-3.5 h-3.5 text-sky-700" />
+              <Download className="w-3.5 h-3.5 text-sky-700 shrink-0" />
             )}
             <span>Audit PDF</span>
           </button>
@@ -441,9 +532,9 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
           <button
             type="button"
             onClick={handleOpenAddModal}
-            className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-sm flex items-center gap-2 transition-colors shrink-0"
+            className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-xl sm:rounded-lg shadow-sm flex items-center justify-center gap-2 transition-colors shrink-0 col-span-2 sm:col-span-1"
           >
-            <UserPlus className="w-4 h-4" />
+            <UserPlus className="w-4 h-4 shrink-0" />
             <span>Add Team Member</span>
           </button>
         </div>
@@ -470,174 +561,430 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
       </div>
 
       {/* KPI Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            <span>Total Team Users</span>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 shadow-xs">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span>Team Users</span>
             <Users className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold font-mono text-slate-900 tabular-nums">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold font-mono text-slate-900 tabular-nums">
             {users.length}
           </div>
-          <div className="text-[11px] text-emerald-700 font-medium mt-1">
-            {activeCount} active user{activeCount > 1 ? 's' : ''}
+          <div className="text-[11px] text-emerald-700 font-medium mt-0.5">
+            {activeCount} active
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            <span>Administrators</span>
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 shadow-xs">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span>Admins</span>
             <ShieldCheck className="w-4 h-4 text-sky-600" />
           </div>
-          <div className="mt-2 text-2xl font-bold font-mono text-slate-900 tabular-nums">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold font-mono text-slate-900 tabular-nums">
             {adminCount}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
-            Full permissions & user management
-          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Full control</div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            <span>Staff Operators</span>
+        <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 shadow-xs">
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <span>Staff Users</span>
             <UserCheck className="w-4 h-4 text-slate-400" />
           </div>
-          <div className="mt-2 text-2xl font-bold font-mono text-slate-900 tabular-nums">
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold font-mono text-slate-900 tabular-nums">
             {staffCount}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">
-            Booking & Invoice creation only
-          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5">Role-scoped</div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveSubTab('activity');
+            setLogScopeFilter('STAFF_ONLY');
+          }}
+          className="text-left bg-indigo-50/70 hover:bg-indigo-100/70 border border-indigo-200 rounded-xl p-3.5 sm:p-4 shadow-xs transition-colors"
+        >
+          <div className="flex items-center justify-between text-[11px] sm:text-xs font-bold text-indigo-800 uppercase tracking-wider">
+            <span>Staff Changes</span>
+            <History className="w-4 h-4 text-indigo-600" />
+          </div>
+          <div className="mt-1.5 sm:mt-2 text-xl sm:text-2xl font-bold font-mono text-indigo-950 tabular-nums">
+            {staffLogsCount}
+          </div>
+          <div className="text-[11px] text-indigo-700 font-semibold mt-0.5">
+            {activityLogs.length} total recorded →
+          </div>
+        </button>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search team member by username, name, or department..."
-            className="w-full pl-10 pr-4 py-2.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xs"
-          />
-        </div>
-
-        <div className="flex items-center gap-2 bg-white px-3 py-2 border border-slate-200 rounded-lg shadow-xs shrink-0">
-          <Filter className="w-3.5 h-3.5 text-slate-400" />
-          <span className="text-xs font-semibold text-slate-600">Role:</span>
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            className="text-xs font-semibold text-slate-800 bg-transparent border-none focus:ring-0 cursor-pointer"
-          >
-            <option value="ALL">All Roles</option>
-            <option value="ADMIN">Super Admins</option>
-            <option value="STAFF">Staff Operators</option>
-          </select>
-        </div>
+      {/* Sub-Tab Switcher: Team Accounts vs Team Change Activity Log */}
+      <div className="grid grid-cols-2 sm:inline-flex p-1 bg-slate-100 rounded-xl border border-slate-200 w-full sm:w-auto gap-1">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('accounts')}
+          className={`min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-2 transition-colors ${
+            activeSubTab === 'accounts'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <UserCog className="w-4 h-4 text-sky-700 shrink-0" />
+          <span>Team Accounts ({users.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('activity')}
+          className={`min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-2 transition-colors ${
+            activeSubTab === 'activity'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <History className="w-4 h-4 text-indigo-600 shrink-0" />
+          <span>Change History ({activityLogs.length})</span>
+        </button>
       </div>
 
-      {/* Users Table */}
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
-          <div>
-            <h3 className="text-sm font-bold text-slate-900">Registered Team Accounts</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Authorized credentials for web access. Passwords protected in Cloud Firestore.
-            </p>
-          </div>
-        </div>
+      {activeSubTab === 'activity' ? (
+        <div className="space-y-4">
+          {/* Activity Filter Controls */}
+          <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl p-3.5 sm:p-4 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="grid grid-cols-3 sm:inline-flex gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setLogScopeFilter('ALL')}
+                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${
+                    logScopeFilter === 'ALL'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  All ({activityLogs.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLogScopeFilter('STAFF_ONLY')}
+                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${
+                    logScopeFilter === 'STAFF_ONLY'
+                      ? 'bg-indigo-700 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Staff Only ({staffLogsCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLogScopeFilter('ADMIN_ONLY')}
+                  className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors ${
+                    logScopeFilter === 'ADMIN_ONLY'
+                      ? 'bg-sky-700 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Admin ({activityLogs.filter((l) => l.userRole === 'ADMIN').length})
+                </button>
+              </div>
 
-        {/* Mobile View for Team Members */}
-        <div className="block sm:hidden divide-y divide-slate-200">
-          {filteredUsers.map((u) => {
-            const isSelf = u.id === currentUser?.id;
-            return (
-              <div key={u.id} className="p-3.5 bg-white space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="font-mono font-bold text-sky-950 text-xs flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-slate-400" />
-                    <span>{u.userId}</span>
-                    {isSelf && (
-                      <span className="text-[9px] font-semibold text-sky-700 bg-sky-50 px-1 py-0.2 rounded border border-sky-200">
-                        You
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleToggleStatus(u)}
-                    disabled={isSelf}
-                    className={`text-[11px] font-semibold px-2 py-0.5 rounded ${
-                      u.status === 'ACTIVE'
-                        ? 'bg-emerald-50 text-emerald-800'
-                        : 'bg-rose-50 text-rose-800'
-                    }`}
-                  >
-                    {u.status}
-                  </button>
-                </div>
-                <div className="text-xs">
-                  <div className="font-bold text-slate-900">{u.name}</div>
-                  <div className="text-[11px] text-slate-500">{u.department || 'General Operations'}</div>
-                </div>
-                {(() => {
-                  const p = getEffectivePermissions(u);
-                  const visibleTabs = VIEW_PERMISSION_ITEMS.filter((item) => p[item.key]).length;
-                  return (
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
-                        {u.role === 'ADMIN' ? 'All Views' : `${visibleTabs}/${VIEW_PERMISSION_ITEMS.length} Modules`}
-                      </span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                          p.viewProfitLoss ? 'bg-indigo-50 text-indigo-800' : 'bg-slate-100 text-slate-500'
-                        }`}
-                      >
-                        {p.viewProfitLoss ? 'P&L Visible' : 'No P&L'}
-                      </span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                          p.canExportExcel ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        {p.canExportExcel ? 'Excel Allowed' : 'Excel Locked'}
-                      </span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                Showing {filteredActivityLogs.length} recorded changes
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                  placeholder="Search user name, booking/invoice no, summary..."
+                  className="w-full pl-9 pr-3 py-2.5 sm:py-2 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-xl sm:rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <select
+                value={logUserFilter}
+                onChange={(e) => setLogUserFilter(e.target.value)}
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl sm:rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+              >
+                <option value="ALL">All Team Members (User Name)</option>
+                {distinctLogUsers.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={logModuleFilter}
+                onChange={(e) => setLogModuleFilter(e.target.value)}
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl sm:rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+              >
+                <option value="ALL">All Modules</option>
+                {distinctLogModules.map((mod) => (
+                  <option key={mod} value={mod}>
+                    {mod}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Activity Log Feed (Mobile Cards + Desktop Table) */}
+          <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl shadow-xs overflow-hidden">
+            {filteredActivityLogs.length === 0 ? (
+              <div className="p-10 text-center text-slate-500 text-xs">
+                <History className="w-8 h-8 mx-auto text-slate-300 mb-2" />
+                No matching team change logs recorded yet. Every new entry, update, payment, or deletion across the system will automatically appear here with the user&apos;s name.
+              </div>
+            ) : (
+              <>
+                {/* Mobile Card List */}
+                <div className="block md:hidden divide-y divide-slate-200">
+                  {filteredActivityLogs.map((log) => (
+                    <div key={log.id} className="p-3.5 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-bold text-slate-900">
+                              {log.userName}
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                log.userRole === 'STAFF'
+                                  ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                  : 'bg-sky-50 text-sky-800 border-sky-200'
+                              }`}
+                            >
+                              {log.userRole}
+                            </span>
+                            <span className="text-[11px] font-mono text-slate-400">
+                              @{log.userId}
+                            </span>
+                          </div>
+                          <div className="text-[11px] font-mono text-slate-500 mt-0.5 tabular-nums">
+                            {formatInvoiceCreatedDateTime(log.timestamp) || log.timestamp}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${getActionBadgeClass(
+                            log.action
+                          )}`}
+                        >
+                          {log.action}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 text-xs">
+                        <span className="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                          {log.module}
+                        </span>
+                        <span className="font-mono font-bold text-sky-900 truncate">
+                          {log.recordRef}
+                        </span>
+                      </div>
+
+                      <p className="text-xs text-slate-700 leading-relaxed">{log.summary}</p>
                     </div>
-                  );
-                })()}
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <span className="text-[11px] text-slate-500">Role: <strong className="text-slate-700">{u.role}</strong></span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => openEditAccountModal(u)}
-                      className="px-2.5 py-1 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded flex items-center gap-1"
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-sky-700" />
-                      Rights &amp; Key
-                    </button>
-                    {!isSelf && (
+                  ))}
+                </div>
+
+                {/* Desktop Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
+                        <th className="py-3 px-4 font-bold">Date &amp; Time</th>
+                        <th className="py-3 px-4 font-bold">Changed By (User Name)</th>
+                        <th className="py-3 px-4 font-bold">Action</th>
+                        <th className="py-3 px-4 font-bold">Module &amp; Record</th>
+                        <th className="py-3 px-4 font-bold">Change Summary</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filteredActivityLogs.map((log) => (
+                        <tr key={log.id} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-4 font-mono text-[11px] text-slate-500 whitespace-nowrap tabular-nums">
+                            {formatInvoiceCreatedDateTime(log.timestamp) || log.timestamp}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-slate-900">{log.userName}</span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                                  log.userRole === 'STAFF'
+                                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                    : 'bg-sky-50 text-sky-800 border-sky-200'
+                                }`}
+                              >
+                                {log.userRole}
+                              </span>
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-400">
+                              @{log.userId}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded border ${getActionBadgeClass(
+                                log.action
+                              )}`}
+                            >
+                              {log.action}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="font-semibold text-slate-800">{log.module}</div>
+                            <div className="font-mono text-[11px] text-sky-900">
+                              {log.recordRef}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 text-slate-700 max-w-md">{log.summary}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Filter and Search Bar */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search team member by username, name, or department..."
+                className="w-full pl-10 pr-4 py-2.5 text-base sm:text-xs bg-white border border-slate-200 rounded-xl sm:rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xs"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 bg-white px-3 py-2 border border-slate-200 rounded-xl sm:rounded-lg shadow-xs shrink-0 min-h-[44px] sm:min-h-0">
+              <Filter className="w-3.5 h-3.5 text-slate-400" />
+              <span className="text-xs font-semibold text-slate-600">Role:</span>
+              <select
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="text-base sm:text-xs font-semibold text-slate-800 bg-transparent border-none focus:ring-0 cursor-pointer flex-1 sm:flex-none"
+              >
+                <option value="ALL">All Roles</option>
+                <option value="ADMIN">Super Admins</option>
+                <option value="STAFF">Staff Operators</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Users Table */}
+          <div className="bg-white border border-slate-200 rounded-2xl sm:rounded-xl shadow-xs overflow-hidden">
+            <div className="px-4 sm:px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Registered Team Accounts</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Authorized credentials for web access. Passwords protected in Cloud Firestore.
+                </p>
+              </div>
+            </div>
+
+            {/* Mobile View for Team Members */}
+            <div className="block sm:hidden divide-y divide-slate-200">
+              {filteredUsers.map((u) => {
+                const isSelf = u.id === currentUser?.id;
+                return (
+                  <div key={u.id} className="p-4 bg-white space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-mono font-bold text-sky-950 text-xs flex items-center gap-1.5 min-w-0">
+                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span className="truncate">{u.userId}</span>
+                        {isSelf && (
+                          <span className="text-[10px] font-semibold text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded border border-sky-200 shrink-0">
+                            You
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
-                        onClick={() => handleDelete(u)}
-                        className="p-1 text-rose-600 hover:bg-rose-50 rounded"
-                        title="Delete user"
+                        onClick={() => handleToggleStatus(u)}
+                        disabled={isSelf}
+                        className={`min-h-[36px] text-xs font-semibold px-3 py-1 rounded-lg ${
+                          u.status === 'ACTIVE'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : 'bg-rose-50 text-rose-800 border border-rose-200'
+                        }`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        {u.status}
                       </button>
-                    )}
+                    </div>
+                    <div className="text-xs">
+                      <div className="font-bold text-slate-900 text-sm">{u.name}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {u.department || 'General Operations'} · Role: <strong>{u.role}</strong>
+                      </div>
+                    </div>
+                    {(() => {
+                      const p = getEffectivePermissions(u);
+                      const visibleTabs = VIEW_PERMISSION_ITEMS.filter((item) => p[item.key]).length;
+                      return (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                            {u.role === 'ADMIN'
+                              ? 'All Views'
+                              : `${visibleTabs}/${VIEW_PERMISSION_ITEMS.length} Modules`}
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded font-semibold ${
+                              p.viewProfitLoss
+                                ? 'bg-indigo-50 text-indigo-800'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {p.viewProfitLoss ? 'P&L Visible' : 'No P&L'}
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded font-semibold ${
+                              p.canExportExcel
+                                ? 'bg-emerald-50 text-emerald-800'
+                                : 'bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {p.canExportExcel ? 'Excel Allowed' : 'Excel Locked'}
+                          </span>
+                        </div>
+                      );
+                    })()}
+                    <div className="flex items-center gap-2 pt-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditAccountModal(u)}
+                        className="flex-1 min-h-[44px] px-3 py-2 text-xs font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl flex items-center justify-center gap-1.5"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-sky-700" />
+                        Edit Rights &amp; Key
+                      </button>
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(u)}
+                          className="min-h-[44px] min-w-[44px] p-2 text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl flex items-center justify-center"
+                          title="Delete user"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                );
+              })}
+            </div>
 
-        {/* Desktop Table View */}
-        <div className="hidden sm:block overflow-x-auto">
+            {/* Desktop Table View */}
+            <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
@@ -792,17 +1139,19 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {/* MODAL 1: ADD NEW USER */}
       {isAddModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget) attemptCloseAddModal();
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl my-auto overflow-hidden"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl my-0 sm:my-auto overflow-hidden max-h-[92dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
@@ -1019,17 +1368,17 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                 </div>
               )}
 
-              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2.5">
+              <div className="pt-3 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={attemptCloseAddModal}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl sm:rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-sm"
+                  className="min-h-[44px] sm:min-h-0 px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-xl sm:rounded-lg shadow-sm"
                 >
                   Save &amp; Create User
                 </button>
@@ -1042,13 +1391,13 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
       {/* MODAL 2: EDIT USER ID, PROFILE & PASSWORD */}
       {editAccountUser && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditAccountUser(null);
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl my-auto overflow-hidden"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-xl my-0 sm:my-auto overflow-hidden max-h-[92dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 bg-slate-50">
@@ -1277,17 +1626,17 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-slate-200 flex justify-end gap-2">
+              <div className="pt-2 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditAccountUser(null)}
-                  className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl sm:rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-sm"
+                  className="min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-xl sm:rounded-lg shadow-sm"
                 >
                   Save Rights &amp; Key
                 </button>

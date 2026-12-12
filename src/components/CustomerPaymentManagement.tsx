@@ -294,7 +294,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
           <button
             type="button"
             onClick={onOpenTeamReport}
-            className="px-3.5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto justify-center px-3.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg shadow-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5 text-amber-300" />
             <span>Team Overdue &amp; Received PDF</span>
@@ -304,8 +304,8 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
 
       {/* RED Urgent Deadlines Alert Banner */}
       {urgentItems.length > 0 && (
-        <div className="bg-rose-50 border-2 border-rose-400 rounded-xl p-4 space-y-2">
-          <div className="flex items-center justify-between gap-2">
+        <div className="bg-rose-50 border-2 border-rose-400 rounded-xl p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
               <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
               <span>
@@ -316,7 +316,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
             <button
               type="button"
               onClick={() => setViewFilter('URGENT_RED')}
-              className="px-2.5 py-1 text-xs font-bold bg-rose-600 text-white rounded-lg hover:bg-rose-700"
+              className="px-3 py-2 sm:py-1 min-h-[40px] sm:min-h-0 text-xs font-bold bg-rose-600 text-white rounded-lg hover:bg-rose-700 shrink-0"
             >
               Show Urgent Only
             </button>
@@ -331,10 +331,10 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                   <div className="font-bold text-rose-900 truncate">
                     {invoice.customerName}
                   </div>
-                  <div className="text-[11px] font-mono text-slate-600">
+                  <div className="text-[11px] font-mono text-slate-600 truncate">
                     {invoice.invoiceNo} · Due: <strong className="text-rose-700">{invoice.paymentDueDate}</strong>
                   </div>
-                  <div className="text-[10px] font-bold text-rose-700 uppercase">
+                  <div className="text-[10px] font-bold text-rose-700 uppercase truncate">
                     {finance.deadlineInfo.badgeLabel} · Bal:{' '}
                     {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
                   </div>
@@ -342,7 +342,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                 <button
                   type="button"
                   onClick={() => openPaymentModal(invoice)}
-                  className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded text-[11px] shrink-0"
+                  className="px-3 py-2 min-h-[40px] sm:min-h-0 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg text-[11px] shrink-0"
                 >
                   Collect
                 </button>
@@ -426,7 +426,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
 
       {/* Filter & Search Bar */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-        <div className="p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="p-3 sm:p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-xl">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -434,17 +434,17 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search customer, invoice #, booking #, shipment #, or B/L #..."
-              className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
+              className="w-full pl-9 pr-8 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 text-xs">
             {[
               { id: 'ALL', label: `All (${enrichedInvoices.length})` },
               { id: 'PENDING_ONLY', label: `Pending (${metrics.pendingCount})` },
               {
                 id: 'URGENT_RED',
-                label: `Overdue / Due Soon (${urgentItems.length})`,
+                label: `Urgent (${urgentItems.length})`,
               },
               {
                 id: 'PAID',
@@ -455,7 +455,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                 key={tab.id}
                 type="button"
                 onClick={() => setViewFilter(tab.id as any)}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-colors ${
+                className={`px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 rounded-lg font-bold transition-colors text-center ${
                   viewFilter === tab.id
                     ? tab.id === 'URGENT_RED'
                       ? 'bg-rose-600 text-white'
@@ -469,8 +469,143 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
           </div>
         </div>
 
-        {/* Table */}
-        <div className="overflow-x-auto">
+        {/* Mobile App Cards (< md) */}
+        <div className="block md:hidden divide-y divide-slate-200">
+          {filteredList.length === 0 ? (
+            <div className="py-10 px-4 text-center text-xs text-slate-500">
+              No customer payment records match your filter.
+            </div>
+          ) : (
+            filteredList.map(({ invoice, finance }) => {
+              const isRed = finance.deadlineInfo.isUrgentRed && finance.outstandingAmount > 0;
+              return (
+                <div
+                  key={invoice.id}
+                  className={`p-4 space-y-3 ${isRed ? 'bg-rose-50/70' : 'bg-white'}`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-bold text-sky-900 text-sm flex items-center gap-1.5 flex-wrap">
+                        <Receipt className="w-4 h-4 text-sky-600 shrink-0" />
+                        <span>{invoice.invoiceNo}</span>
+                        {finance.isUsdInvoice && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                            USD
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-sm font-bold text-slate-900 mt-0.5 truncate">
+                        {invoice.customerName}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                        BK: {invoice.bookingNo || '—'} · BL: {invoice.blNo || '—'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {invoice.portFrom} → {invoice.portTo}
+                        {invoice.updatedByName ? ` · By ${invoice.updatedByName}` : ''}
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-block px-2.5 py-1 text-[11px] font-bold rounded-md border shrink-0 ${statusBadgeClasses(
+                        finance.displayStatus
+                      )}`}
+                    >
+                      {finance.displayStatus}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-xs">
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase text-slate-500">Invoiced</div>
+                      <div className="font-mono font-bold text-slate-900 tabular-nums mt-0.5">
+                        {formatInvoiceAmount(finance.totalAmount, finance.currency)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-semibold uppercase text-emerald-700">Received</div>
+                      <div className="font-mono font-bold text-emerald-700 tabular-nums mt-0.5">
+                        {formatInvoiceAmount(finance.receivedAmount, finance.currency)}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[10px] font-semibold uppercase text-slate-500">Balance</div>
+                      <div
+                        className={`font-mono font-extrabold tabular-nums mt-0.5 ${
+                          finance.outstandingAmount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                        }`}
+                      >
+                        {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex-1">
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
+                        Payment Deadline
+                      </label>
+                      <input
+                        type="date"
+                        value={invoice.paymentDueDate || ''}
+                        onChange={(e) => handleUpdateDueDateOnly(invoice, e.target.value)}
+                        className={`w-full px-2.5 py-2 text-base sm:text-xs font-mono rounded-lg border min-h-[40px] ${
+                          isRed
+                            ? 'border-rose-500 bg-rose-100 text-rose-900 font-bold'
+                            : 'border-slate-300 bg-white text-slate-800'
+                        }`}
+                      />
+                    </div>
+                    <div className="text-right pt-4 shrink-0">
+                      <span
+                        className={`inline-block text-[11px] font-bold px-2 py-1 rounded ${
+                          isRed ? 'bg-rose-600 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {finance.deadlineInfo.badgeLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openPaymentModal(invoice)}
+                      className={`flex-1 min-h-[44px] px-3 py-2 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 ${
+                        finance.outstandingAmount > 0
+                          ? isRed
+                            ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                            : 'bg-sky-700 hover:bg-sky-800 text-white'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <PlusCircle className="w-4 h-4" />
+                      <span>{finance.outstandingAmount > 0 ? 'Record Payment' : 'Update'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryInvoice(invoice)}
+                      className="min-h-[44px] min-w-[44px] px-3 text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-200 flex items-center justify-center"
+                      title="Payment History"
+                      aria-label="Payment History"
+                    >
+                      <History className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onViewInvoiceDocument(invoice)}
+                      className="min-h-[44px] px-3.5 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg"
+                    >
+                      Invoice
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wider border-b border-slate-200">
@@ -618,32 +753,33 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
       {/* Record Payment Modal */}
       {recordingInvoice && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setRecordingInvoice(null);
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 max-w-md w-full max-h-[92dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-              <div>
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+              <div className="min-w-0">
                 <h3 className="font-bold text-sm">Record Customer Payment</h3>
-                <p className="text-[11px] text-slate-300 font-mono">
+                <p className="text-[11px] text-slate-300 font-mono truncate">
                   {recordingInvoice.invoiceNo} · {recordingInvoice.customerName}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setRecordingInvoice(null)}
-                className="p-1 text-slate-400 hover:text-white rounded"
+                className="p-2 text-slate-400 hover:text-white rounded-lg"
+                aria-label="Close payment modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSavePayment} className="p-5 space-y-4 text-xs">
+            <form onSubmit={handleSavePayment} className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto flex-1">
               {(() => {
                 const fin = computeCustomerInvoiceFinance(recordingInvoice);
                 const addVal = fin.isUsdInvoice
@@ -679,7 +815,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                 );
               })()}
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
                     Amount Received Now ({isUsdOnlyInvoice(recordingInvoice) ? 'USD' : 'JPY'})
@@ -696,7 +832,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                           : parseInt(e.target.value, 10) || 0
                       )
                     }
-                    className="w-full px-3 py-2 text-sm border border-sky-300 rounded-lg font-mono font-bold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-sky-300 rounded-lg font-mono font-bold"
                   />
                 </div>
                 <div>
@@ -707,7 +843,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                     type="date"
                     value={payDate}
                     onChange={(e) => setPayDate(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
@@ -721,11 +857,11 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                   type="date"
                   value={manualDueDate}
                   onChange={(e) => setManualDueDate(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg font-mono"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 uppercase mb-1">
                     Payment Method
@@ -734,7 +870,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                     type="text"
                     value={payMethod}
                     onChange={(e) => setPayMethod(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div>
@@ -746,7 +882,7 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                     value={payRef}
                     onChange={(e) => setPayRef(e.target.value)}
                     placeholder="Optional ref #"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
               </div>
@@ -758,21 +894,21 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
                   value={payNotes}
                   onChange={(e) => setPayNotes(e.target.value)}
                   placeholder="Optional payment note"
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-3 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setRecordingInvoice(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
                 >
                   Save Payment &amp; Balance
                 </button>
@@ -785,31 +921,31 @@ export const CustomerPaymentManagement: React.FC<CustomerPaymentManagementProps>
       {/* Payment History Modal */}
       {historyInvoice && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setHistoryInvoice(null);
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 max-w-md w-full p-5 space-y-4 max-h-[85dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div>
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 shrink-0">
+              <div className="min-w-0">
                 <h3 className="font-bold text-slate-900 text-sm">
                   Payment History · #{historyInvoice.invoiceNo}
                 </h3>
-                <p className="text-xs text-slate-500">{historyInvoice.customerName}</p>
+                <p className="text-xs text-slate-500 truncate">{historyInvoice.customerName}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setHistoryInvoice(null)}
-                className="p-1 text-slate-400 hover:text-slate-700 rounded"
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-lg"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="space-y-2 max-h-64 overflow-y-auto text-xs">
+            <div className="space-y-2 overflow-y-auto text-xs flex-1">
               {(historyInvoice.paymentHistory || []).length === 0 ? (
                 <div className="text-slate-500 py-6 text-center">
                   No payments recorded yet for this invoice.

@@ -79,6 +79,7 @@ export const BookingList: React.FC<BookingListProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [deletingBooking, setDeletingBooking] = useState<BookingConfirmation | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [mobileMoreId, setMobileMoreId] = useState<string | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -393,7 +394,7 @@ export const BookingList: React.FC<BookingListProps> = ({
             <button
               type="button"
               onClick={onOpenCustomSi}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto justify-center px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-lg whitespace-nowrap shrink-0 flex items-center"
             >
               Open Custom &amp; SI
             </button>
@@ -404,10 +405,10 @@ export const BookingList: React.FC<BookingListProps> = ({
       {/* Main Bookings Card */}
       <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-visible">
         {/* Clean Toolbar */}
-        <div className="p-4 border-b border-slate-200 bg-slate-50/60 space-y-3 rounded-t-xl">
+        <div className="p-3 sm:p-4 border-b border-slate-200 bg-slate-50/60 space-y-3 rounded-t-xl">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <div className="flex flex-1 flex-wrap items-center gap-2">
-              <div className="relative flex-1 min-w-[220px] max-w-md">
+            <div className="flex flex-1 flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+              <div className="relative flex-1 min-w-0 sm:min-w-[220px] sm:max-w-md">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -417,7 +418,7 @@ export const BookingList: React.FC<BookingListProps> = ({
                     t.searchBookingsPlaceholder ||
                     'Search booking #, B/L #, customer, vessel...'
                   }
-                  className="w-full pl-9 pr-8 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-sky-600 focus:border-sky-600 placeholder:text-slate-400 text-slate-900"
+                  className="w-full pl-9 pr-8 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-sky-600 focus:border-sky-600 placeholder:text-slate-400 text-slate-900"
                 />
                 {searchTerm && (
                   <button
@@ -431,54 +432,56 @@ export const BookingList: React.FC<BookingListProps> = ({
                 )}
               </div>
 
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                aria-label="Filter by booking status"
-                className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
-              >
-                <option value="ALL">{t.allStatuses}</option>
-                <option value="CONFIRMED">CONFIRMED</option>
-                <option value="DRAFT">DRAFT</option>
-                <option value="SHIPPED">SHIPPED</option>
-                <option value="CANCELLED">CANCELLED</option>
-              </select>
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  aria-label="Filter by booking status"
+                  className="w-full sm:w-auto text-base sm:text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2.5 sm:py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
+                >
+                  <option value="ALL">{t.allStatuses}</option>
+                  <option value="CONFIRMED">CONFIRMED</option>
+                  <option value="DRAFT">DRAFT</option>
+                  <option value="SHIPPED">SHIPPED</option>
+                  <option value="CANCELLED">CANCELLED</option>
+                </select>
 
-              <select
-                value={customByFilter}
-                onChange={(e) => setCustomByFilter(e.target.value)}
-                aria-label="Filter by Custom By"
-                className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
-              >
-                <option value="ALL">Custom By: All</option>
-                <option value="YOKOHAMA_TRADING">Yokohama Trading</option>
-                <option value="CUSTOMER">Customer</option>
-                <option value="UNSET">Not Selected</option>
-              </select>
+                <select
+                  value={customByFilter}
+                  onChange={(e) => setCustomByFilter(e.target.value)}
+                  aria-label="Filter by Custom By"
+                  className="w-full sm:w-auto text-base sm:text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2.5 sm:py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
+                >
+                  <option value="ALL">Custom By: All</option>
+                  <option value="YOKOHAMA_TRADING">Yokohama Trading</option>
+                  <option value="CUSTOMER">Customer</option>
+                  <option value="UNSET">Not Selected</option>
+                </select>
 
-              <select
-                value={sortOrder}
-                onChange={(e) =>
-                  setSortOrder(
-                    e.target.value as 'LATEST_CY_CUT' | 'UPCOMING_CY_CUT' | 'BOOKING_DATE'
-                  )
-                }
-                aria-label="Sort bookings"
-                className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
-              >
-                <option value="LATEST_CY_CUT">Sort: Latest CY Cut First</option>
-                <option value="UPCOMING_CY_CUT">Sort: Nearest CY Cut First</option>
-                <option value="BOOKING_DATE">Sort: Booking Date</option>
-              </select>
+                <select
+                  value={sortOrder}
+                  onChange={(e) =>
+                    setSortOrder(
+                      e.target.value as 'LATEST_CY_CUT' | 'UPCOMING_CY_CUT' | 'BOOKING_DATE'
+                    )
+                  }
+                  aria-label="Sort bookings"
+                  className="w-full sm:w-auto text-base sm:text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2.5 sm:py-2 text-slate-700 font-medium focus:ring-2 focus:ring-sky-600"
+                >
+                  <option value="LATEST_CY_CUT">Sort: Latest CY Cut First</option>
+                  <option value="UPCOMING_CY_CUT">Sort: Nearest CY Cut First</option>
+                  <option value="BOOKING_DATE">Sort: Booking Date</option>
+                </select>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full xl:w-auto">
               {canExportExcel && (
                 <>
                   <button
                     type="button"
                     onClick={handleExportSelected}
-                    className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="justify-center min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                     title="Download bookings in Excel"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
@@ -495,7 +498,7 @@ export const BookingList: React.FC<BookingListProps> = ({
                           : filteredBookings;
                       exportKycToExcel(listToExport);
                     }}
-                    className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    className="justify-center min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                     title="Export KYC Parties & Verification Details (.xlsx)"
                   >
                     <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600" />
@@ -507,7 +510,7 @@ export const BookingList: React.FC<BookingListProps> = ({
               <button
                 type="button"
                 onClick={onCreateNew}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap shrink-0"
+                className={`${canExportExcel ? 'col-span-2 sm:col-span-1' : 'col-span-2 sm:col-span-1'} justify-center min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap shrink-0`}
               >
                 <Plus className="w-4 h-4" />
                 <span>{t.addNewBooking}</span>
@@ -589,6 +592,7 @@ export const BookingList: React.FC<BookingListProps> = ({
                       <div className="text-[11px] text-slate-500 mt-0.5">
                         {b.date}
                         {b.blNo ? ` · B/L ${b.blNo}` : ''}
+                        {b.updatedByName ? ` · By ${b.updatedByName}` : ''}
                       </div>
                     </div>
                     <span
@@ -627,7 +631,7 @@ export const BookingList: React.FC<BookingListProps> = ({
                       <div className="text-[10px] uppercase font-semibold text-slate-500">
                         CY Cut &amp; Cargo
                       </div>
-                      <div className="font-mono font-semibold text-rose-700 mt-0.5 flex items-center gap-1.5">
+                      <div className="font-mono font-semibold text-rose-700 mt-0.5 flex items-center gap-1.5 flex-wrap">
                         <span>{b.cyCutDate || '—'}</span>
                         {getCutoffBadge(b.cyCutDate)}
                       </div>
@@ -641,7 +645,7 @@ export const BookingList: React.FC<BookingListProps> = ({
                     <button
                       type="button"
                       onClick={() => onDownloadPdf(b)}
-                      className="flex-1 py-2 px-3 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      className="flex-1 min-h-[44px] py-2 px-3 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>PDF</span>
@@ -649,7 +653,7 @@ export const BookingList: React.FC<BookingListProps> = ({
                     <button
                       type="button"
                       onClick={() => onEdit(b)}
-                      className="py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1 whitespace-nowrap"
+                      className="min-h-[44px] py-2 px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1 whitespace-nowrap"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Edit</span>
@@ -657,7 +661,7 @@ export const BookingList: React.FC<BookingListProps> = ({
                     <button
                       type="button"
                       onClick={() => onConvertToInvoice(b)}
-                      className="py-2 px-3 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg flex items-center gap-1 whitespace-nowrap"
+                      className="min-h-[44px] py-2 px-3 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg flex items-center gap-1 whitespace-nowrap"
                       title="Convert to Freight Invoice"
                     >
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -665,13 +669,80 @@ export const BookingList: React.FC<BookingListProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setDeletingBooking(b)}
-                      className="p-2 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg shrink-0"
-                      title="Delete Booking"
+                      onClick={() => setMobileMoreId(mobileMoreId === b.id ? null : b.id)}
+                      className={`min-h-[44px] min-w-[44px] p-2 rounded-lg shrink-0 border flex items-center justify-center ${
+                        mobileMoreId === b.id
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'text-slate-700 bg-white border-slate-300 hover:bg-slate-100'
+                      }`}
+                      title="More actions"
+                      aria-label="More booking actions"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <MoreHorizontal className="w-4 h-4" />
                     </button>
                   </div>
+
+                  {mobileMoreId === b.id && (
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreId(null);
+                          onView(b);
+                        }}
+                        className="min-h-[40px] px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center gap-1.5"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Preview</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreId(null);
+                          onSendCustomer(b);
+                        }}
+                        className="min-h-[40px] px-3 py-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center justify-center gap-1.5"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>Send</span>
+                      </button>
+                      {onPrintKyc && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileMoreId(null);
+                            onPrintKyc(b);
+                          }}
+                          className="min-h-[40px] px-3 py-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg flex items-center justify-center gap-1.5"
+                        >
+                          <FileCheck2 className="w-3.5 h-3.5" />
+                          <span>Print KYC</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreId(null);
+                          onDuplicate(b);
+                        }}
+                        className="min-h-[40px] px-3 py-2 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center gap-1.5"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Duplicate</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileMoreId(null);
+                          setDeletingBooking(b);
+                        }}
+                        className={`${onPrintKyc ? 'col-span-2' : ''} min-h-[40px] px-3 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg flex items-center justify-center gap-1.5`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Booking</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
                 );
               })}
@@ -946,7 +1017,7 @@ export const BookingList: React.FC<BookingListProps> = ({
       {deletingBooking && (
         <DeleteBookingModalBackdrop onClose={() => setDeletingBooking(null)}>
           <div
-            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4"
+            className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 text-rose-600">
@@ -965,11 +1036,11 @@ export const BookingList: React.FC<BookingListProps> = ({
               <strong className="text-slate-800">{deletingBooking.customerCompany}</strong>? This
               action permanently removes the record from Cloud Firestore and local storage.
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingBooking(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
               >
                 Cancel
               </button>
@@ -979,7 +1050,7 @@ export const BookingList: React.FC<BookingListProps> = ({
                   onDelete(deletingBooking.id);
                   setDeletingBooking(null);
                 }}
-                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm"
               >
                 Confirm Delete
               </button>
@@ -1008,7 +1079,7 @@ const DeleteBookingModalBackdrop: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

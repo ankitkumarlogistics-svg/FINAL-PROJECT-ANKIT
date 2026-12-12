@@ -128,18 +128,18 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6 overflow-y-auto"
+        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
         onClick={(e) => {
           if (e.target === e.currentTarget) requestClose();
         }}
       >
         <div
-          className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-3xl my-auto overflow-hidden flex flex-col max-h-[94vh] sm:max-h-[90vh]"
+          className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-3xl my-auto overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]"
           onClick={(e) => e.stopPropagation()}
         >
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0">
-          <div>
+          <div className="min-w-0 pr-2">
             <h3 className="text-base sm:text-lg font-bold text-slate-900">
               Company Branding & Bank Configuration
             </h3>
@@ -151,7 +151,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
             type="button"
             onClick={requestClose}
             aria-label="Close modal"
-            className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition-colors"
+            className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition-colors shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>
@@ -237,7 +237,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                 required
                 value={formData.companyNameEn}
                 onChange={(e) => handleFieldChange('companyNameEn', e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
               />
             </div>
 
@@ -249,7 +249,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                 type="text"
                 value={formData.companyNameJp}
                 onChange={(e) => handleFieldChange('companyNameJp', e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
               />
             </div>
 
@@ -262,7 +262,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                 value={formData.ownerNameEn}
                 onChange={(e) => handleFieldChange('ownerNameEn', e.target.value)}
                 placeholder="Muhammad Fareed"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
               />
             </div>
 
@@ -275,7 +275,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                 value={formData.registrationNumber}
                 onChange={(e) => handleFieldChange('registrationNumber', e.target.value)}
                 placeholder="T9120001213448"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-semibold"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-semibold"
               />
             </div>
           </div>
@@ -294,7 +294,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   type="text"
                   value={formData.postalCode}
                   onChange={(e) => handleFieldChange('postalCode', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
                 />
               </div>
 
@@ -306,7 +306,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   type="text"
                   value={formData.addressJp}
                   onChange={(e) => handleFieldChange('addressJp', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -318,7 +318,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   type="text"
                   value={formData.addressEn}
                   onChange={(e) => handleFieldChange('addressEn', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -330,7 +330,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   type="text"
                   value={formData.phone}
                   onChange={(e) => handleFieldChange('phone', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
                 />
               </div>
 
@@ -342,7 +342,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   type="text"
                   value={formData.mobile}
                   onChange={(e) => handleFieldChange('mobile', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
                 />
               </div>
 
@@ -354,7 +354,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   type="text"
                   value={formData.fax}
                   onChange={(e) => handleFieldChange('fax', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
                 />
               </div>
 
@@ -366,7 +366,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   type="email"
                   value={formData.email}
                   onChange={(e) => handleFieldChange('email', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -378,7 +378,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   type="text"
                   value={formData.website}
                   onChange={(e) => handleFieldChange('website', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
             </div>
@@ -409,7 +409,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   value={formData.bankDetails.accountNumber}
                   onChange={(e) => handleBankChange('accountNumber', e.target.value)}
                   placeholder="e.g. 1439210"
-                  className="w-full px-3 py-2 text-sm font-mono font-extrabold text-slate-900 border-2 border-amber-400 bg-white rounded-lg focus:ring-2 focus:ring-amber-500 shadow-inner"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono font-extrabold text-slate-900 border-2 border-amber-400 bg-white rounded-lg focus:ring-2 focus:ring-amber-500 shadow-inner"
                 />
                 <span className="text-[10.5px] text-amber-800 mt-1 block">
                   This account number is printed in prominent bold on every Freight Invoice.
@@ -424,7 +424,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   value={formData.bankDetails.swiftCode}
                   onChange={(e) => handleBankChange('swiftCode', e.target.value.toUpperCase())}
                   placeholder="e.g. SMBCJPJT"
-                  className="w-full px-3 py-2 text-sm font-mono font-bold text-sky-950 border border-amber-300 bg-white rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono font-bold text-sky-950 border border-amber-300 bg-white rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
                 <span className="text-[10px] text-slate-500 mt-1 block">
                   For overseas wire transfers
@@ -448,7 +448,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                     value={formData.bankDetails.accountNameJp}
                     onChange={(e) => handleBankChange('accountNameJp', e.target.value)}
                     placeholder="e.g. カ）ヨコハマロジスティクス"
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white font-medium"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-medium"
                   />
                   <span className="text-[10px] text-slate-500">Prints in Japanese 口座名義 box on invoice</span>
                 </div>
@@ -462,7 +462,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                       value={formData.bankDetails.bankNameJp}
                       onChange={(e) => handleBankChange('bankNameJp', e.target.value)}
                       placeholder="e.g. 三井住友銀行"
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white"
                     />
                   </div>
                   <div>
@@ -474,7 +474,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                       value={formData.bankDetails.bankCode}
                       onChange={(e) => handleBankChange('bankCode', e.target.value)}
                       placeholder="e.g. 0009"
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white font-mono"
+                      className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono"
                     />
                   </div>
                 </div>
@@ -488,7 +488,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                       value={formData.bankDetails.branchNameJp}
                       onChange={(e) => handleBankChange('branchNameJp', e.target.value)}
                       placeholder="e.g. 横浜支店"
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white"
                     />
                   </div>
                   <div>
@@ -500,7 +500,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                       value={formData.bankDetails.branchCode}
                       onChange={(e) => handleBankChange('branchCode', e.target.value)}
                       placeholder="e.g. 210"
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white font-mono"
+                      className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono"
                     />
                   </div>
                 </div>
@@ -513,7 +513,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                     value={formData.bankDetails.accountTypeJp}
                     onChange={(e) => handleBankChange('accountTypeJp', e.target.value)}
                     placeholder="普通 (Futsu / Ordinary Savings)"
-                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                    className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white"
                   />
                 </div>
               </div>
@@ -533,7 +533,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                     value={formData.bankDetails.accountNameEn}
                     onChange={(e) => handleBankChange('accountNameEn', e.target.value)}
                     placeholder="e.g. YOKOHAMA TRADING & LOGISTICS CO., LTD."
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white font-medium"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-medium"
                   />
                   <span className="text-[10px] text-slate-500">Official company name registered with bank</span>
                 </div>
@@ -546,7 +546,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                     value={formData.bankDetails.bankNameEn}
                     onChange={(e) => handleBankChange('bankNameEn', e.target.value)}
                     placeholder="e.g. SUMITOMO MITSUI BANKING CORPORATION"
-                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                    className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -559,7 +559,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                       value={formData.bankDetails.branchNameEn}
                       onChange={(e) => handleBankChange('branchNameEn', e.target.value)}
                       placeholder="e.g. YOKOHAMA BRANCH"
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white"
                     />
                   </div>
                   <div>
@@ -571,7 +571,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                       value={formData.bankDetails.accountTypeEn}
                       onChange={(e) => handleBankChange('accountTypeEn', e.target.value)}
                       placeholder="SAVINGS / CURRENT"
-                      className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white"
                     />
                   </div>
                 </div>
@@ -584,7 +584,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                     value={formData.bankDetails.accountNumber}
                     onChange={(e) => handleBankChange('accountNumber', e.target.value)}
                     placeholder="e.g. 1439210"
-                    className="w-full px-2 py-1 text-xs border border-slate-300 rounded bg-white font-mono font-bold text-sky-950"
+                    className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono font-bold text-sky-950"
                   />
                 </div>
               </div>
@@ -653,7 +653,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowResetConfirm(false)}
-                    className="px-2.5 py-1 text-xs text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50 font-medium"
+                    className="px-3 py-2 sm:px-2.5 sm:py-1 text-xs text-slate-600 bg-white border border-slate-200 rounded hover:bg-slate-50 font-medium"
                   >
                     Cancel
                   </button>
@@ -664,7 +664,7 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
                       setShowResetConfirm(false);
                       onClose();
                     }}
-                    className="px-2.5 py-1 text-xs text-white bg-rose-600 hover:bg-rose-700 rounded font-semibold shadow-xs"
+                    className="px-3 py-2 sm:px-2.5 sm:py-1 text-xs text-white bg-rose-600 hover:bg-rose-700 rounded font-semibold shadow-xs"
                   >
                     Yes, Reset
                   </button>
@@ -675,17 +675,17 @@ export const CompanyProfileModal: React.FC<CompanyProfileModalProps> = ({
           </div>
 
           {/* Sticky Actions Footer */}
-          <div className="flex items-center justify-end gap-2.5 px-4 sm:px-6 py-3 bg-slate-50 border-t border-slate-200 shrink-0">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 px-4 sm:px-6 py-3 bg-slate-50 border-t border-slate-200 shrink-0">
             <button
               type="button"
               onClick={requestClose}
-              className="flex-1 sm:flex-none px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="flex-1 sm:flex-none px-6 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-700 rounded-lg hover:bg-sky-800 shadow-sm transition-colors"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-6 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-700 rounded-lg hover:bg-sky-800 shadow-sm transition-colors"
             >
               Save Profile
             </button>

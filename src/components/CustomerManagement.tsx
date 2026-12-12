@@ -256,12 +256,12 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+        <div className="grid grid-cols-1 sm:flex items-center gap-2.5 shrink-0 w-full sm:w-auto">
           {canExportExcel && (
             <button
               type="button"
               onClick={handleExportExcel}
-              className="flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto justify-center flex items-center gap-2 px-3.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-semibold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
               <span>Export Excel</span>
@@ -271,7 +271,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           <button
             type="button"
             onClick={openAddModal}
-            className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto justify-center flex items-center gap-2 px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Add Customer</span>
@@ -288,7 +288,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by customer name, address, tax ID, email, sales person, remarks..."
-            className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xs"
+            className="w-full pl-10 pr-4 py-2.5 text-base sm:text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xs"
           />
         </div>
 
@@ -296,7 +296,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
           <select
             value={filterSalesPerson}
             onChange={(e) => setFilterSalesPerson(e.target.value)}
-            className="w-full px-3 py-2.5 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xs"
+            className="w-full px-3 py-2.5 text-base sm:text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xs"
           >
             <option value="ALL">All Sales Representatives</option>
             {salesPersonsList.map((sp) => (
@@ -308,9 +308,117 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
         </div>
       </div>
 
-      {/* Responsive Customers Table */}
+      {/* Responsive Customers List & Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile App Cards (< md) */}
+        <div className="block md:hidden divide-y divide-slate-200">
+          {filteredCustomers.length === 0 ? (
+            <div className="py-12 px-4 text-center text-xs text-slate-400">
+              No customers found matching &quot;{searchTerm}&quot;
+            </div>
+          ) : (
+            filteredCustomers.map((c) => (
+              <div key={c.id} className="p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-bold text-slate-900 text-sm">
+                      <Building className="w-4 h-4 text-sky-600 shrink-0" />
+                      <span className="truncate">{c.name}</span>
+                    </div>
+                    {(c.addressLine1 || c.addressLine2) && (
+                      <div className="text-xs text-slate-500 mt-0.5 line-clamp-2">
+                        {[c.addressLine1, c.addressLine2].filter(Boolean).join(', ')}
+                      </div>
+                    )}
+                  </div>
+                  {c.salesPerson && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 text-sky-800 text-[11px] font-semibold border border-sky-200 shrink-0">
+                      <Briefcase className="w-3 h-3 text-sky-600" />
+                      {c.salesPerson}
+                    </span>
+                  )}
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5 text-xs">
+                  {c.tel && (
+                    <a
+                      href={`tel:${c.tel.replace(/[^+\d]/g, '')}`}
+                      className="flex items-center gap-1.5 text-slate-700 font-medium hover:text-sky-700"
+                    >
+                      <Phone className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{c.tel}</span>
+                    </a>
+                  )}
+                  {c.email && (
+                    <a
+                      href={`mailto:${c.email}`}
+                      className="flex items-center gap-1.5 text-sky-700 font-medium truncate"
+                    >
+                      <Mail className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                      <span className="truncate">{c.email}</span>
+                    </a>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1 border-t border-slate-200/80">
+                    <span>
+                      Tax ID:{' '}
+                      <strong className="font-mono text-slate-800">{c.taxId || '—'}</strong>
+                    </span>
+                    {c.updatedByName && <span>By: {c.updatedByName}</span>}
+                  </div>
+                  {(c.remark1 || c.remark2) && (
+                    <div className="text-[11px] text-slate-600 pt-1 border-t border-slate-200/80 line-clamp-2">
+                      {c.remark1 || c.remark2}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadCustomerPdf(c)}
+                    disabled={downloadingId === c.id}
+                    className="flex-1 min-h-[44px] px-3 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copyToClipboard(c.name, c.id)}
+                    className="min-h-[44px] min-w-[44px] px-3 text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center justify-center"
+                    title="Copy Company Name"
+                    aria-label="Copy Company Name"
+                  >
+                    {copiedId === c.id ? (
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(c)}
+                    className="min-h-[44px] px-3.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1"
+                  >
+                    <Edit2 className="w-3.5 h-3.5" />
+                    <span>Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteConfirmId(c.id)}
+                    className="min-h-[44px] min-w-[44px] px-3 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg flex items-center justify-center"
+                    aria-label="Delete Customer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse min-w-[950px]">
             <thead>
               <tr className="bg-slate-50 text-slate-500 text-[11px] font-bold border-b border-slate-200 uppercase tracking-wider">
@@ -555,26 +663,26 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       {/* Add / Edit Customer Modal */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget) attemptCloseFormModal();
           }}
         >
           <div
-            className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden my-8 border border-slate-200"
+            className="relative bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden my-0 sm:my-8 border border-slate-200 max-h-[92dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 bg-slate-50 shrink-0">
               <div className="flex items-center gap-2">
                 <Users className="w-5 h-5 text-sky-700" />
-                <h3 className="text-lg font-bold text-slate-900">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900">
                   {editingCustomer ? 'Edit Customer Details' : 'Add New Customer'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={attemptCloseFormModal}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg"
+                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg"
                 aria-label="Close customer form"
               >
                 <X className="w-5 h-5" />
@@ -584,7 +692,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
             <form
               onSubmit={handleSave}
               onChange={() => setIsDirty(true)}
-              className="p-6 space-y-4 max-h-[80vh] overflow-y-auto"
+              className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1"
             >
               {formError && (
                 <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg text-xs font-semibold flex items-center gap-2">
@@ -605,7 +713,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     if (formError) setFormError(null);
                   }}
                   placeholder="e.g. HBI CO., LTD"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
               </div>
 
@@ -619,7 +727,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     value={addressLine1}
                     onChange={(e) => setAddressLine1(e.target.value)}
                     placeholder="e.g. 4-12-10 Sakae, Naka-ku"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -631,7 +739,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     value={addressLine2}
                     onChange={(e) => setAddressLine2(e.target.value)}
                     placeholder="e.g. Nagoya-shi, Aichi 460-0008, Japan"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -646,7 +754,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     value={tel}
                     onChange={(e) => setTel(e.target.value)}
                     placeholder="e.g. +81-52-228-7611"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -658,7 +766,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     value={fax}
                     onChange={(e) => setFax(e.target.value)}
                     placeholder="e.g. +81-52-228-7612"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   />
                 </div>
               </div>
@@ -673,7 +781,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="e.g. operations@hbi-japan.com"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -685,7 +793,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     value={taxId}
                     onChange={(e) => setTaxId(e.target.value)}
                     placeholder="e.g. T8180001045921 or VAT/TRN"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none font-mono"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none font-mono"
                   />
                 </div>
               </div>
@@ -699,7 +807,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                   value={salesPerson}
                   onChange={(e) => setSalesPerson(e.target.value)}
                   placeholder="e.g. Kenji Sato / Muhammad Fareed"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
               </div>
 
@@ -713,7 +821,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     value={remark1}
                     onChange={(e) => setRemark1(e.target.value)}
                     placeholder="Primary client instruction or trading note"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    className="w-full px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   />
                 </div>
                 <div>
@@ -725,22 +833,22 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                     value={remark2}
                     onChange={(e) => setRemark2(e.target.value)}
                     placeholder="Secondary note, shipping port priority or terms"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    className="w-full px-3 py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+              <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={attemptCloseFormModal}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs"
                 >
                   {editingCustomer ? 'Save Changes' : 'Create Customer'}
                 </button>
@@ -753,24 +861,24 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
       {/* Delete Confirmation Modal */}
       {deleteConfirmId && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDeleteConfirmId(null);
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 space-y-4 border border-slate-200"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-sm w-full p-6 space-y-4 border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <h4 className="text-base font-bold text-slate-900">Confirm Deletion</h4>
             <p className="text-xs text-slate-600">
               Are you sure you want to delete this customer record? This will be permanently removed from cloud database.
             </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteConfirmId(null)}
-                className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
               >
                 Cancel
               </button>
@@ -780,7 +888,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                   onDeleteCustomer(deleteConfirmId);
                   setDeleteConfirmId(null);
                 }}
-                className="px-4 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg"
               >
                 Delete
               </button>

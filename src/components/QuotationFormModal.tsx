@@ -270,7 +270,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-5 overflow-y-auto"
+        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto"
         onClick={(e) => {
           if (e.target === e.currentTarget) {
             requestClose();
@@ -278,17 +278,17 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
         }}
       >
         <div
-          className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-5xl my-auto overflow-hidden flex flex-col max-h-[94vh]"
+          className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-5xl my-auto overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[94vh]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Modal Header */}
           <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-200 bg-slate-50 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="p-2 bg-sky-100 text-sky-800 rounded-lg">
+            <div className="flex items-center gap-2.5 min-w-0 pr-2">
+              <div className="p-2 bg-sky-100 text-sky-800 rounded-lg shrink-0">
                 <FileText className="w-5 h-5" />
               </div>
-              <div>
-                <h3 className="text-base sm:text-lg font-bold text-slate-900">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 truncate">
                   {initialData
                     ? `Edit Freight Quotation #${initialData.quotationNo}`
                     : 'Create Freight Quotation'}
@@ -302,7 +302,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
               type="button"
               onClick={requestClose}
               aria-label="Close modal"
-              className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/70 transition-colors"
+              className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/70 transition-colors shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
             >
               <X className="w-5 h-5" />
             </button>
@@ -360,7 +360,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                         quotationNo: e.target.value.toUpperCase(),
                       }));
                     }}
-                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg font-mono font-bold"
+                    className="w-full px-2.5 py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-mono font-bold"
                   />
                 </div>
 
@@ -373,7 +373,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, date: e.target.value }));
                     }}
-                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-2.5 py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
 
@@ -386,7 +386,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, validUntil: e.target.value }));
                     }}
-                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-2.5 py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
 
@@ -398,7 +398,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, status: e.target.value as QuotationStatus }));
                     }}
-                    className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg font-bold bg-white"
+                    className="w-full px-2.5 py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-bold bg-white"
                   >
                     <option value="DRAFT">DRAFT</option>
                     <option value="SENT">SENT</option>
@@ -408,7 +408,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                   </select>
                 </div>
 
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label className="block font-bold text-sky-800 uppercase mb-1">FX Rate (¥/$)</label>
                   <input
                     type="number"
@@ -421,7 +421,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                         exchangeRate: parseFloat(e.target.value) || 1,
                       }));
                     }}
-                    className="w-full px-2.5 py-2 text-xs border border-sky-300 bg-sky-50/40 rounded-lg font-mono font-bold"
+                    className="w-full px-2.5 py-2 text-base sm:text-xs border border-sky-300 bg-sky-50/40 rounded-lg font-mono font-bold"
                   />
                 </div>
               </div>
@@ -436,7 +436,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, portFrom: e.target.value.toUpperCase() }));
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-semibold"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg font-semibold"
                   />
                 </div>
                 <div>
@@ -448,7 +448,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, portTo: e.target.value.toUpperCase() }));
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-semibold"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg font-semibold"
                   />
                 </div>
                 <div>
@@ -462,7 +462,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, shippingCompany: e.target.value }));
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div>
@@ -476,10 +476,10 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, vesselVoyage: e.target.value }));
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
-                <div>
+                <div className="col-span-2 sm:col-span-1">
                   <label className="block font-bold text-slate-700 uppercase mb-1">
                     Container / Mode
                   </label>
@@ -491,7 +491,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setFormData((p) => ({ ...p, shipmentMode: e.target.value }));
                     }}
                     placeholder="1 X 40' HC"
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-semibold"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg font-semibold"
                   />
                 </div>
               </div>
@@ -509,7 +509,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, cyOpenDate: e.target.value }));
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
                 <div>
@@ -523,7 +523,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, cyCutDate: e.target.value }));
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
                 <div>
@@ -537,7 +537,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, etd: e.target.value }));
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
                 <div>
@@ -551,7 +551,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       setIsDirty(true);
                       setFormData((p) => ({ ...p, eta: e.target.value }));
                     }}
-                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
               </div>
@@ -608,7 +608,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                         key={item.id}
                         className="grid grid-cols-12 gap-2 items-center p-2.5 bg-sky-50/50 border border-sky-200 rounded-lg"
                       >
-                        <div className="col-span-6 sm:col-span-2">
+                        <div className="col-span-12 sm:col-span-2">
                           <input
                             type="text"
                             list={`qs-types-${idx}`}
@@ -620,7 +620,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                               setSellingItems(next);
                             }}
                             placeholder="Charge Type"
-                            className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white font-bold"
+                            className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-bold"
                           />
                           <datalist id={`qs-types-${idx}`}>
                             {SELLING_CHARGE_TYPES.map((t) => (
@@ -628,7 +628,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                             ))}
                           </datalist>
                         </div>
-                        <div className="col-span-6 sm:col-span-3">
+                        <div className="col-span-12 sm:col-span-3">
                           <input
                             type="text"
                             value={item.description}
@@ -639,10 +639,10 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                               setSellingItems(next);
                             }}
                             placeholder="Description"
-                            className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white"
+                            className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white"
                           />
                         </div>
-                        <div className="col-span-3 sm:col-span-1">
+                        <div className="col-span-4 sm:col-span-1">
                           <select
                             value={item.currency}
                             onChange={(e) => {
@@ -654,14 +654,14 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                               };
                               setSellingItems(next);
                             }}
-                            className="w-full px-1 py-1.5 text-xs border border-slate-300 rounded bg-white font-mono font-bold"
+                            className="w-full px-1.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono font-bold"
                           >
                             <option value="USD">USD</option>
                             <option value="JPY">JPY</option>
                             <option value="EURO">EUR</option>
                           </select>
                         </div>
-                        <div className="col-span-3 sm:col-span-2">
+                        <div className="col-span-5 sm:col-span-2">
                           <input
                             type="number"
                             step="any"
@@ -676,10 +676,10 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                               setSellingItems(next);
                             }}
                             placeholder="Rate"
-                            className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white font-mono font-semibold"
+                            className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono font-semibold"
                           />
                         </div>
-                        <div className="col-span-2 sm:col-span-1">
+                        <div className="col-span-3 sm:col-span-1">
                           <input
                             type="number"
                             min="0"
@@ -696,10 +696,10 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                               };
                               setSellingItems(next);
                             }}
-                            className="w-full px-1.5 py-1.5 text-xs border border-slate-300 rounded bg-white font-mono text-center"
+                            className="w-full px-2 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono text-center"
                           />
                         </div>
-                        <div className="col-span-2 sm:col-span-1">
+                        <div className="col-span-4 sm:col-span-1">
                           <select
                             value={item.taxRate || 0}
                             onChange={(e) => {
@@ -711,23 +711,24 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                               };
                               setSellingItems(next);
                             }}
-                            className="w-full px-1 py-1.5 text-xs border border-slate-300 rounded bg-white font-mono"
+                            className="w-full px-1.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono"
                           >
                             <option value="0">0%</option>
                             <option value="10">10%</option>
                           </select>
                         </div>
-                        <div className="col-span-8 sm:col-span-1 text-right font-mono font-bold text-sky-950">
+                        <div className="col-span-5 sm:col-span-1 text-right font-mono font-bold text-sky-950 tabular-nums">
                           ¥{totalJpy.toLocaleString()}
                         </div>
-                        <div className="col-span-4 sm:col-span-1 text-right">
+                        <div className="col-span-3 sm:col-span-1 text-right">
                           <button
                             type="button"
                             onClick={() => {
                               setIsDirty(true);
                               setSellingItems((prev) => prev.filter((_, i) => i !== idx));
                             }}
-                            className="p-1 text-rose-500 hover:bg-rose-50 rounded"
+                            className="w-full sm:w-auto min-h-[38px] sm:min-h-0 p-2 sm:p-1 text-rose-500 hover:bg-rose-50 rounded flex items-center justify-center ml-auto"
+                            title="Remove charge line"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -749,7 +750,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                     setFormData((p) => ({ ...p, remarks: e.target.value }));
                   }}
                   placeholder="Optional quotation notes or cargo commodity description..."
-                  className="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                 />
               </div>
 
@@ -764,16 +765,16 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                       Edit existing clauses, remove unused lines, or add custom terms before generating the PDF.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                     <button
                       type="button"
                       onClick={() => {
                         setIsDirty(true);
                         setTermsList([...DEFAULT_QUOTATION_TERMS]);
                       }}
-                      className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg flex items-center gap-1"
+                      className="min-h-[40px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg flex items-center justify-center gap-1"
                     >
-                      <RotateCcw className="w-3.5 h-3.5" /> Reset Default 7 Terms
+                      <RotateCcw className="w-3.5 h-3.5" /> Reset 7 Terms
                     </button>
                     <button
                       type="button"
@@ -781,7 +782,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                         setIsDirty(true);
                         setTermsList((prev) => [...prev, '']);
                       }}
-                      className="px-2.5 py-1.5 text-xs font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg flex items-center gap-1"
+                      className="min-h-[40px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 text-xs font-bold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg flex items-center justify-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" /> Add Term
                     </button>
@@ -804,7 +805,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                           setTermsList(next);
                         }}
                         placeholder="Enter term & condition..."
-                        className="flex-1 px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white leading-snug"
+                        className="flex-1 px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded-lg bg-white leading-snug"
                       />
                       <button
                         type="button"
@@ -813,7 +814,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                           setTermsList((prev) => prev.filter((_, i) => i !== idx));
                         }}
                         title="Remove term"
-                        className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg shrink-0 mt-0.5"
+                        className="p-2 sm:p-1.5 min-h-[38px] min-w-[38px] sm:min-h-0 sm:min-w-0 flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg shrink-0 mt-0.5"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -821,7 +822,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
                   ))}
                   {termsList.length === 0 && (
                     <div className="text-center py-3 text-slate-500 text-xs">
-                      No terms configured. Click <strong>Add Term</strong> or <strong>Reset Default 7 Terms</strong>.
+                      No terms configured. Click <strong>Add Term</strong> or <strong>Reset 7 Terms</strong>.
                     </div>
                   )}
                 </div>
@@ -829,27 +830,27 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
               <div className="text-xs text-slate-600">
                 Total Quoted Rate:{' '}
-                <strong className="font-mono text-sky-900 text-sm">
+                <strong className="font-mono text-sky-900 text-sm tabular-nums">
                   ¥{totalSellingJpy.toLocaleString()}
                 </strong>
                 <span className="ml-2 text-[11px] text-slate-400">
                   (Standalone Quotation — Not Linked)
                 </span>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={requestClose}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2.5 sm:py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs"
                 >
                   {initialData ? 'Save Quotation Changes' : 'Create Quotation'}
                 </button>

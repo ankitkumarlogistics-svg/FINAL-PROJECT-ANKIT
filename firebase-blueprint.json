@@ -302,6 +302,25 @@
         "status": { "type": "string", "enum": ["PENDING", "PAID"] }
       },
       "required": ["id", "salaryMonth", "employeeName", "status"]
+    },
+    "activityLog": {
+      "title": "Team Activity & Audit Log",
+      "description": "Immutable record of team member creates, edits, deletions, status updates, and payments with user name and role",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "maxLength": 50 },
+        "action": { "type": "string", "enum": ["CREATE", "UPDATE", "DELETE", "PAYMENT", "STATUS", "DUPLICATE"] },
+        "module": { "type": "string", "maxLength": 60 },
+        "recordId": { "type": "string", "maxLength": 128 },
+        "recordRef": { "type": "string", "maxLength": 150 },
+        "userId": { "type": "string", "maxLength": 100 },
+        "userName": { "type": "string", "maxLength": 150 },
+        "userRole": { "type": "string", "enum": ["ADMIN", "STAFF", "SYSTEM"] },
+        "summary": { "type": "string", "maxLength": 500 },
+        "details": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["id", "timestamp", "action", "module", "recordRef", "userId", "userName", "userRole", "summary"]
     }
   },
   "firestore": {
@@ -321,6 +340,7 @@
     "/drayages/{drayageId}": { "schema": "drayageRecord" },
     "/salaries/{salaryId}": { "schema": "salaryRecord" },
     "/settings/{settingId}": { "schema": "companyProfile" },
-    "/users/{userId}": { "schema": "appUser" }
+    "/users/{userId}": { "schema": "appUser" },
+    "/activityLogs/{logId}": { "schema": "activityLog" }
   }
 }

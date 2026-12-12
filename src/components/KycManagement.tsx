@@ -304,7 +304,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
           {canExportExcel && (
             <button
               type="button"
@@ -312,7 +312,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
                 if (!canExportExcel) return;
                 exportDedicatedKycRecordsToExcel(filteredRecords);
               }}
-              className="px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto justify-center px-3.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
               <span>Export Excel (.xlsx)</span>
@@ -321,7 +321,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
           <button
             type="button"
             onClick={handleOpenAdd}
-            className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>New KYC Verification</span>
@@ -376,7 +376,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
               placeholder="Search by KYC #, Shipper, Consignee, Tax ID, Port..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
+              className="w-full pl-10 pr-9 py-2.5 sm:py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all"
             />
             {searchTerm && (
               <button
@@ -393,7 +393,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2.5 sm:py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="ALL">Status: All</option>
               <option value="VERIFIED">VERIFIED</option>
@@ -407,7 +407,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
             <select
               value={customerFilter}
               onChange={(e) => setCustomerFilter(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3 py-2.5 sm:py-2 bg-slate-50 border border-slate-200 rounded-xl text-base sm:text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <option value="ALL">All Customers / Accounts</option>
               {Array.from(new Set(kycRecords.map((r) => r.customerCompany))).filter(Boolean).map((cust) => (
@@ -453,7 +453,124 @@ export const KycManagement: React.FC<KycManagementProps> = ({
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile App Cards (< md) */}
+            <div className="block md:hidden divide-y divide-slate-200">
+              {filteredRecords.map((record) => (
+                <div key={record.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-mono font-bold text-indigo-700 text-sm flex items-center gap-1.5">
+                        <FileCheck2 className="w-4 h-4 text-indigo-500 shrink-0" />
+                        <span className="truncate">{record.kycNumber || 'KYC-RECORD'}</span>
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 mt-0.5 truncate">
+                        {record.customerCompany || 'Unassigned Client'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        {record.documentDate || '—'}
+                        {record.updatedByName ? ` · By ${record.updatedByName}` : ''}
+                      </div>
+                    </div>
+
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                        record.status === 'VERIFIED'
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                          : record.status === 'PENDING'
+                          ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                          : 'bg-blue-100 text-blue-800 border border-blue-200'
+                      }`}
+                    >
+                      {record.status || 'VERIFIED'}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-1.5 text-xs">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-semibold uppercase text-slate-500">Shipper</div>
+                        <div className="font-semibold text-slate-800 truncate">
+                          {record.shipper?.name || '—'}
+                        </div>
+                        {record.shipper?.taxId && (
+                          <div className="text-[10px] font-mono text-slate-500 truncate">
+                            {record.shipper.taxId}
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-semibold uppercase text-slate-500">Consignee</div>
+                        <div className="font-semibold text-slate-800 truncate">
+                          {record.consignee?.name || '—'}
+                        </div>
+                        {record.consignee?.taxId && (
+                          <div className="text-[10px] font-mono text-slate-500 truncate">
+                            {record.consignee.taxId}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-200 text-[11px] text-slate-600">
+                      <span className="truncate">
+                        Notify: <strong>{record.notifyParty?.name || 'Same as Consignee'}</strong>
+                        {record.hasAlsoNotify ? ' (+Also)' : ''}
+                      </span>
+                      <span className="font-medium text-slate-800 shrink-0">
+                        POD: {record.pod || '—'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadSinglePdf(record)}
+                      disabled={downloadingId === record.id}
+                      className="flex-1 min-h-[44px] px-3 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg flex items-center justify-center gap-1.5 disabled:opacity-50"
+                    >
+                      {downloadingId === record.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPreview(record)}
+                      className="min-h-[44px] px-3 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>View</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(record)}
+                      className="min-h-[44px] px-3 text-xs font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg flex items-center gap-1"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeletingKycId(record.id);
+                        setIsDeleteModalOpen(true);
+                      }}
+                      className="min-h-[44px] min-w-[44px] px-2.5 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg flex items-center justify-center"
+                      aria-label="Delete KYC Record"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-500 text-[11px] font-bold uppercase tracking-wider border-b border-slate-200">
                 <tr>
@@ -608,6 +725,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
@@ -616,26 +734,26 @@ export const KycManagement: React.FC<KycManagementProps> = ({
       {/* ======================================================== */}
       {isEditorOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-slate-900/60 backdrop-blur-sm overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 bg-slate-900/60 backdrop-blur-sm overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget) attemptCloseEditor();
           }}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full my-auto border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+            className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-4xl w-full my-0 sm:my-auto border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="p-4 md:p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between border-b border-indigo-500/20">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-indigo-500/20 text-indigo-300 rounded-xl border border-indigo-400/30">
+            <div className="p-4 md:p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between border-b border-indigo-500/20 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="p-2 bg-indigo-500/20 text-indigo-300 rounded-xl border border-indigo-400/30 shrink-0">
                   <FileCheck2 className="w-6 h-6" />
                 </div>
-                <div>
-                  <h3 className="text-lg font-bold">
+                <div className="min-w-0">
+                  <h3 className="text-base sm:text-lg font-bold truncate">
                     {formData.id ? 'Edit KYC Document' : 'New KYC Document & Party Verification'}
                   </h3>
-                  <p className="text-xs text-slate-300">
+                  <p className="text-xs text-slate-300 truncate">
                     Enter party profiles, commercial valuation, incoterms, and ports (all fields optional)
                   </p>
                 </div>
@@ -643,7 +761,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
               <button
                 type="button"
                 onClick={attemptCloseEditor}
-                className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
+                className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors shrink-0"
                 aria-label="Close KYC editor"
               >
                 <X className="w-5 h-5" />
@@ -1317,18 +1435,18 @@ export const KycManagement: React.FC<KycManagementProps> = ({
               </div>
 
               {/* Modal Footer */}
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
+              <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-4 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={attemptCloseEditor}
-                  className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl font-bold transition-all"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl font-bold transition-all"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold transition-all shadow-lg hover:shadow-indigo-500/25 active:scale-95 flex items-center gap-2"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl font-bold transition-all shadow-lg hover:shadow-indigo-500/25 active:scale-95 flex items-center justify-center gap-2"
                 >
                   {isSaving ? (
                     <>
@@ -1353,21 +1471,21 @@ export const KycManagement: React.FC<KycManagementProps> = ({
       {/* ======================================================== */}
       {isPreviewOpen && currentKyc && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-slate-900/70 backdrop-blur-sm overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 bg-slate-900/70 backdrop-blur-sm overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsPreviewOpen(false);
           }}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full my-auto border border-slate-200 overflow-hidden flex flex-col max-h-[94vh]"
+            className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl max-w-4xl w-full my-0 sm:my-auto border border-slate-200 overflow-hidden flex flex-col max-h-[94dvh]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Top Toolbar */}
-            <div className="p-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
-              <div className="flex items-center gap-2">
-                <FileCheck2 className="w-5 h-5 text-indigo-400" />
-                <span className="font-bold text-sm">
-                  KYC Verification Sheet Preview: {currentKyc.kycNumber || 'Draft'}
+            <div className="p-3.5 sm:p-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileCheck2 className="w-5 h-5 text-indigo-400 shrink-0" />
+                <span className="font-bold text-xs sm:text-sm truncate">
+                  KYC Preview: {currentKyc.kycNumber || 'Draft'}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -1384,15 +1502,15 @@ export const KycManagement: React.FC<KycManagementProps> = ({
                       window.print();
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Download PDF
+                  <span className="hidden xs:inline">Download </span>PDF
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-xs font-bold transition-all shadow-sm"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   Print
@@ -1400,7 +1518,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsPreviewOpen(false)}
-                  className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors ml-2"
+                  className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
                   aria-label="Close KYC preview"
                 >
                   <X className="w-5 h-5" />
@@ -1409,10 +1527,10 @@ export const KycManagement: React.FC<KycManagementProps> = ({
             </div>
 
             {/* Scrollable Document Container */}
-            <div className="p-4 md:p-8 overflow-y-auto bg-slate-100 flex justify-center">
+            <div className="p-3 sm:p-4 md:p-8 overflow-y-auto bg-slate-100 flex justify-center">
               <div
                 ref={previewCertificateRef}
-                className="bg-white shadow-xl p-8 md:p-10 w-full max-w-[794px] border border-slate-200 text-slate-800 text-xs box-border"
+                className="bg-white shadow-xl p-4 sm:p-8 md:p-10 w-full max-w-[794px] border border-slate-200 text-slate-800 text-xs box-border"
               >
                 <KycCertificateTemplate record={currentKyc} companyProfile={companyProfile} />
               </div>
@@ -1426,7 +1544,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
       {/* ======================================================== */}
       {isDeleteModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setIsDeleteModalOpen(false);
@@ -1435,7 +1553,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
           }}
         >
           <div
-            className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-slate-200"
+            className="bg-white rounded-t-2xl sm:rounded-2xl p-6 max-w-md w-full shadow-2xl border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto mb-4">
@@ -1445,21 +1563,21 @@ export const KycManagement: React.FC<KycManagementProps> = ({
             <p className="text-xs text-center text-slate-500 mt-1 mb-6">
               This KYC compliance file will be removed from Cloud Firestore.
             </p>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col-reverse sm:flex-row items-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => {
                   setIsDeleteModalOpen(false);
                   setDeletingKycId(null);
                 }}
-                className="flex-1 py-2.5 border border-slate-300 rounded-xl font-bold text-slate-700 hover:bg-slate-50 transition-colors text-xs"
+                className="w-full sm:flex-1 min-h-[44px] py-2.5 border border-slate-300 rounded-xl font-bold text-slate-700 hover:bg-slate-50 transition-colors text-xs"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleDeleteConfirm}
-                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition-all shadow-md text-xs"
+                className="w-full sm:flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold transition-all shadow-md text-xs"
               >
                 Yes, Delete
               </button>

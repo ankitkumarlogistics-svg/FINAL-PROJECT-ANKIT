@@ -191,11 +191,11 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
     sessionAutoConsentGranted;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-xs p-0 sm:p-4 overflow-y-auto">
+      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0 pr-2">
             <div className="w-9 h-9 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
@@ -211,7 +211,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 rounded-lg transition-colors"
+            className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 rounded-lg transition-colors shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -219,7 +219,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4 overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
           {/* Backup-Only Guarantee Banner */}
           <div className="bg-sky-50 border border-sky-200 rounded-lg p-3 flex items-start gap-2.5 text-xs text-sky-950">
             <ShieldCheck className="w-4 h-4 text-sky-700 shrink-0 mt-0.5" />
@@ -257,12 +257,12 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                 </div>
               </div>
 
-              <div className="shrink-0">
+              <div className="w-full sm:w-auto shrink-0">
                 {hasActiveToken ? (
                   <button
                     type="button"
                     onClick={onGoogleDisconnect}
-                    className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Disconnect Google</span>
@@ -272,7 +272,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                     type="button"
                     onClick={handleSignInClick}
                     disabled={isConnecting}
-                    className="inline-flex items-center gap-2.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-lg shadow-2xs text-xs font-bold transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                    className="w-full sm:w-auto min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 rounded-lg shadow-2xs text-xs font-bold transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
                   >
                     {isConnecting ? (
                       <Loader2 className="w-4 h-4 animate-spin text-sky-700" />
@@ -311,7 +311,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
           {/* Step 2: Linked Backup Spreadsheet */}
           <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   Step 2 · Linked Backup Google Sheet
                 </div>
@@ -319,9 +319,9 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                   <div className="mt-1 space-y-0.5">
                     <div className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                      <span>{config.spreadsheetTitle || 'Linked Backup Spreadsheet'}</span>
+                      <span className="truncate">{config.spreadsheetTitle || 'Linked Backup Spreadsheet'}</span>
                     </div>
-                    <div className="text-[11px] font-mono text-slate-500">
+                    <div className="text-[11px] font-mono text-slate-500 break-all">
                       ID: {config.spreadsheetId}
                     </div>
                   </div>
@@ -337,7 +337,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                   href={config.spreadsheetUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3 py-2 text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-bold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-lg inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <span>Open Google Sheet</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -357,13 +357,13 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                     value={newSheetTitle}
                     onChange={(e) => setNewSheetTitle(e.target.value)}
                     placeholder="Backup sheet title..."
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:ring-2 focus:ring-sky-600"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md focus:ring-2 focus:ring-sky-600"
                   />
                   <button
                     type="button"
                     onClick={handleRequestCreateSheet}
                     disabled={isSyncing}
-                    className="w-full px-3 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60"
                   >
                     {isSyncing ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -387,12 +387,12 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                     value={existingSheetInput}
                     onChange={(e) => setExistingSheetInput(e.target.value)}
                     placeholder="https://docs.google.com/spreadsheets/d/..."
-                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:ring-2 focus:ring-sky-600"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs bg-white border border-slate-300 rounded-md focus:ring-2 focus:ring-sky-600"
                   />
                   <button
                     type="submit"
                     disabled={isSyncing}
-                    className="w-full px-3 py-2 text-xs font-bold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60"
+                    className="w-full min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-bold text-slate-800 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap disabled:opacity-60"
                   >
                     <Link2 className="w-3.5 h-3.5 text-sky-700" />
                     <span>Link Existing Sheet</span>
@@ -442,14 +442,14 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                 {hasActiveToken && config.spreadsheetId && (
                   <>
                     {isLiveAutoActive ? (
                       <button
                         type="button"
                         onClick={onDisableAutoBackup}
-                        className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg whitespace-nowrap shrink-0"
+                        className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg whitespace-nowrap shrink-0"
                       >
                         Pause Auto-Backup
                       </button>
@@ -458,7 +458,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                         type="button"
                         onClick={handleRequestEnableAuto}
                         disabled={isSyncing}
-                        className="px-3 py-2 text-xs font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded-lg whitespace-nowrap shrink-0 disabled:opacity-60"
+                        className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-bold text-sky-900 bg-sky-50 hover:bg-sky-100 border border-sky-300 rounded-lg whitespace-nowrap shrink-0 disabled:opacity-60"
                       >
                         Enable Auto-Backup
                       </button>
@@ -468,7 +468,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                       type="button"
                       onClick={handleRequestSyncNow}
                       disabled={isSyncing}
-                      className="px-3.5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-60"
+                      className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-60"
                     >
                       {isSyncing ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -548,14 +548,14 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
           <span className="text-[11px] text-slate-500">
             All 13 tabs + permanent Backup Change Log are updated safely.
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 sm:py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg"
           >
             Close
           </button>
@@ -564,8 +564,8 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
 
       {/* Explicit User Confirmation Modal before Mutating Google Sheets */}
       {confirmAction && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="bg-white border border-slate-200 rounded-xl shadow-2xl max-w-md w-full p-5 space-y-4">
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4">
+          <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl shadow-2xl max-w-md w-full p-5 space-y-4">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
                 <FileSpreadsheet className="w-5 h-5" />
@@ -577,18 +577,18 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
                 </p>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setConfirmAction(null)}
-                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleExecuteConfirmed}
-                className="px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg whitespace-nowrap"
               >
                 {confirmAction.confirmLabel}
               </button>

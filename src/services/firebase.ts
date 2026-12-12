@@ -9,6 +9,9 @@ import {
   setDoc,
   deleteDoc,
   onSnapshot,
+  query,
+  orderBy,
+  limit,
   Unsubscribe,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -32,6 +35,7 @@ import {
   CustomSiRecord,
   DrayageRecord,
   SalaryRecord,
+  ActivityLogEntry,
 } from '../types';
 import {
   DEFAULT_COMPANY_PROFILE,
@@ -91,6 +95,7 @@ import {
   saveCustomSiRecords,
   saveDrayages,
   saveSalaries,
+  saveActivityLogs,
 } from '../utils/storage';
 
 // Active Firebase configuration (supports env vars or firebase-applet-config.json)
@@ -303,6 +308,7 @@ const SHIPPING_LINE_PAYMENTS_COLLECTION = 'shippingLinePayments';
 const CUSTOM_SI_COLLECTION = 'customSiRecords';
 const DRAYAGES_COLLECTION = 'drayages';
 const SALARIES_COLLECTION = 'salaries';
+const ACTIVITY_LOGS_COLLECTION = 'activityLogs';
 
 let hasSeeded = false;
 
@@ -1327,5 +1333,41 @@ export async function deleteSalaryFromCloud(recordId: string): Promise<void> {
     notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------------- Team Activity & Audit Logs ----------------
+export function subscribeToCloudActivityLogs(
+  onData: (logs: ActivityLogEntry[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, ACTIVITY_LOGS_COLLECTION),
+    orderBy('timestamp', 'desc'),
+    limit(300)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+      const list: ActivityLogEntry[] = snapshot.docs.map(
+        (d) => d.data() as ActivityLogEntry
+      );
+      list.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
+      saveActivityLogs(list);
+      onData(list);
+    },
+    (error) => {
+      console.error('Activity logs subscription error:', error);
+    }
+  );
+}
+
+export async function saveActivityLogToCloud(entry: ActivityLogEntry): Promise<void> {
+  const path = `${ACTIVITY_LOGS_COLLECTION}/${entry.id}`;
+  try {
+    await setDoc(doc(db, ACTIVITY_LOGS_COLLECTION, entry.id), sanitizeForFirestore(entry));
+    notifyCloudStatus({ isConnected: true, lastSyncTime: new Date() });
+  } catch (error) {
+    console.error(`Failed to write activity log ${path}:`, error);
   }
 }

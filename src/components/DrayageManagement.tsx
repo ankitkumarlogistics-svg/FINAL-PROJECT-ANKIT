@@ -249,12 +249,12 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="grid grid-cols-1 sm:flex items-center gap-2 shrink-0 w-full sm:w-auto">
           {canExportExcel && (
             <button
               type="button"
               onClick={() => exportDrayagesToExcel(filteredDrayages)}
-              className="px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
               <span>Export Excel</span>
@@ -263,7 +263,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
           <button
             type="button"
             onClick={openCreateModal}
-            className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-xs whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-xs whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>New Drayage Order</span>
@@ -333,7 +333,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by Drayage No, Booking No, Customer, Container No, or Hauler..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
+            className="w-full pl-9 pr-3 py-2.5 sm:py-2 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
           />
         </div>
 
@@ -517,33 +517,60 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
             {filteredDrayages.map((rec) => {
               const margin = (rec.sellingRateJpy || 0) - (rec.drayageCostJpy || 0);
               return (
-                <div key={rec.id} className="p-4 space-y-2.5">
+                <div key={rec.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-mono font-bold text-sm text-sky-900">
+                    <div className="min-w-0">
+                      <div className="font-mono font-bold text-sm text-sky-900 truncate">
                         {rec.drayageNo}
                       </div>
-                      <div className="text-xs font-semibold text-slate-900">
+                      <div className="text-xs font-semibold text-slate-900 truncate">
                         {rec.customerCompany} · {rec.bookingNo || '-'}
                       </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {rec.truckingCompany || 'No hauler assigned'}
+                        {rec.updatedByName ? ` · By ${rec.updatedByName}` : ''}
+                      </div>
                     </div>
-                    <span
-                      className={`px-2 py-0.5 text-[10px] font-bold rounded border ${STATUS_BADGE[rec.status]}`}
+                    <select
+                      value={rec.status}
+                      onChange={(e) =>
+                        onSaveDrayage({
+                          ...rec,
+                          status: e.target.value as DrayageStatus,
+                          updatedAt: new Date().toISOString(),
+                        })
+                      }
+                      aria-label={`Status for ${rec.drayageNo}`}
+                      className={`px-2 py-1 text-[11px] font-bold rounded-md border shrink-0 ${STATUS_BADGE[rec.status]}`}
                     >
-                      {rec.status.replace('_', ' ')}
-                    </span>
+                      {ALL_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st.replace('_', ' ')}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
-                  <div className="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-1">
-                    <div>
-                      <span className="font-semibold">Container:</span>{' '}
-                      <span className="font-mono">{rec.containerNo || 'TBA'}</span> ({rec.containerSize})
+                  <div className="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <span className="font-semibold">Container:</span>{' '}
+                        <span className="font-mono font-bold">{rec.containerNo || 'TBA'}</span> ({rec.containerSize})
+                      </span>
+                      {rec.cyCutDate && (
+                        <span className="font-mono text-[11px] font-bold text-rose-700">
+                          CY Cut: {rec.cyCutDate}
+                        </span>
+                      )}
                     </div>
-                    <div>
-                      <span className="font-semibold">Route:</span> {rec.pickupLocation} &rarr;{' '}
-                      {rec.deliveryLocation}
+                    <div className="truncate">
+                      <span className="font-semibold">Route:</span> {rec.pickupLocation || '-'} &rarr;{' '}
+                      {rec.deliveryLocation || '-'}
                     </div>
-                    <div className="flex items-center justify-between font-mono text-[11px] tabular-nums pt-1 border-t border-slate-200">
+                    <div className="text-[11px] font-mono text-slate-500 tabular-nums">
+                      Pickup: {rec.pickupDate || '-'} · Delivery: {rec.deliveryDate || '-'}
+                    </div>
+                    <div className="flex items-center justify-between font-mono text-[11px] tabular-nums pt-1.5 border-t border-slate-200">
                       <span>Cost: ¥{(rec.drayageCostJpy || 0).toLocaleString()}</span>
                       <span>Sell: ¥{(rec.sellingRateJpy || 0).toLocaleString()}</span>
                       <span className={margin >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
@@ -552,26 +579,32 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2">
+                  <div className="flex items-center gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => handleDownloadSlipPdf(rec)}
-                      className="px-3 py-1.5 text-xs font-bold text-white bg-sky-700 rounded-lg flex items-center gap-1"
+                      className="flex-1 min-h-[44px] px-3 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-1.5"
                     >
-                      <Download className="w-3.5 h-3.5" />
+                      {isExportingPdf && previewSlip?.id === rec.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
                       <span>Order PDF</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => openEditModal(rec)}
-                      className="px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg"
+                      className="min-h-[44px] px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1"
                     >
-                      Edit
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setDeletingRecord(rec)}
-                      className="p-1.5 text-rose-600 bg-rose-50 rounded-lg"
+                      className="min-h-[44px] min-w-[44px] p-2 text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg flex items-center justify-center"
+                      aria-label="Delete Drayage"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -586,32 +619,33 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
       {/* Add / Edit Modal */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
           onClick={(e) => {
             if (e.target === e.currentTarget) setIsModalOpen(false);
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl my-auto overflow-hidden"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl my-0 sm:my-auto max-h-[92dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Truck className="w-4 h-4 text-sky-700" />
-                <h3 className="text-sm font-bold text-slate-900">
+            <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Truck className="w-4 h-4 text-sky-700 shrink-0" />
+                <h3 className="text-sm font-bold text-slate-900 truncate">
                   {editingRecord ? `Edit Drayage Order (${editingRecord.drayageNo})` : 'New Container Drayage Order'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-lg"
+                aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+            <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -622,7 +656,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     required
                     value={drayageNo}
                     onChange={(e) => setDrayageNo(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono font-bold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-mono font-bold"
                   />
                 </div>
                 <div>
@@ -634,7 +668,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     required
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
                 <div>
@@ -644,7 +678,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as DrayageStatus)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-semibold"
                   >
                     {ALL_STATUSES.map((st) => (
                       <option key={st} value={st}>
@@ -664,7 +698,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     <select
                       value={linkedBookingId}
                       onChange={(e) => handleBookingPick(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-sky-300 rounded-lg font-semibold"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs bg-white border border-sky-300 rounded-lg font-semibold"
                     >
                       <option value="">-- Select Booking (Optional) --</option>
                       {bookings.map((b) => (
@@ -684,7 +718,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                       value={bookingNo}
                       onChange={(e) => setBookingNo(e.target.value)}
                       placeholder="e.g. TYO0799646"
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg font-mono font-semibold"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs bg-white border border-slate-300 rounded-lg font-mono font-semibold"
                     />
                   </div>
                 </div>
@@ -699,7 +733,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                       required
                       value={customerCompany}
                       onChange={(e) => setCustomerCompany(e.target.value)}
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs bg-white border border-slate-300 rounded-lg"
                     />
                   </div>
                   <div>
@@ -713,7 +747,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                       value={truckingCompany}
                       onChange={(e) => setTruckingCompany(e.target.value)}
                       placeholder="Select or type carrier name"
-                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs bg-white border border-slate-300 rounded-lg"
                     />
                     <datalist id="trucking-companies-list">
                       {truckingCompanies.map((tc) => (
@@ -734,7 +768,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     value={containerNo}
                     onChange={(e) => setContainerNo(e.target.value)}
                     placeholder="e.g. CMAU4489120"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono uppercase"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-mono uppercase"
                   />
                 </div>
                 <div>
@@ -744,7 +778,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                   <select
                     value={containerSize}
                     onChange={(e) => setContainerSize(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   >
                     <option value="20' GP">20&apos; GP</option>
                     <option value="40' GP">40&apos; GP</option>
@@ -760,7 +794,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     type="date"
                     value={cyCutDate}
                     onChange={(e) => setCyCutDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
               </div>
@@ -776,7 +810,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     value={pickupLocation}
                     onChange={(e) => setPickupLocation(e.target.value)}
                     placeholder="e.g. Bando Yard (Ibaraki)"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div>
@@ -789,7 +823,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     value={deliveryLocation}
                     onChange={(e) => setDeliveryLocation(e.target.value)}
                     placeholder="e.g. Yokohama Daikoku CY"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
@@ -803,7 +837,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     type="date"
                     value={pickupDate}
                     onChange={(e) => setPickupDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
                 <div>
@@ -814,7 +848,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     type="date"
                     value={deliveryDate}
                     onChange={(e) => setDeliveryDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-mono"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg font-mono"
                   />
                 </div>
                 <div>
@@ -826,7 +860,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     value={driverContact}
                     onChange={(e) => setDriverContact(e.target.value)}
                     placeholder="Name & phone"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
@@ -841,7 +875,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     min="0"
                     value={drayageCostJpy}
                     onChange={(e) => setDrayageCostJpy(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
                   />
                 </div>
                 <div>
@@ -853,7 +887,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     min="0"
                     value={sellingRateJpy}
                     onChange={(e) => setSellingRateJpy(e.target.value)}
-                    className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
                   />
                 </div>
                 <div>
@@ -861,7 +895,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                     Net Margin (JPY)
                   </label>
                   <div
-                    className={`px-3 py-2 text-xs rounded-lg border font-mono font-bold tabular-nums ${
+                    className={`px-3 py-2.5 sm:py-2 text-xs rounded-lg border font-mono font-bold tabular-nums ${
                       liveMargin >= 0
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                         : 'bg-rose-50 border-rose-200 text-rose-800'
@@ -882,21 +916,21 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                   rows={2}
                   value={remarks}
                   onChange={(e) => setRemarks(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  className="w-full px-3 py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                 />
               </div>
 
-              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-2xs"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-2xs"
                 >
                   Save Drayage Order
                 </button>
@@ -909,22 +943,22 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
       {/* Delete Confirmation */}
       {deletingRecord && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDeletingRecord(null);
           }}
         >
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-sm p-6 text-center">
+          <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-sm p-6 text-center">
             <h3 className="text-base font-bold text-slate-900">Delete Drayage Order?</h3>
             <p className="text-xs text-slate-600 mt-1 mb-5">
               Remove <strong className="font-mono">{deletingRecord.drayageNo}</strong> for{' '}
               {deletingRecord.customerCompany}?
             </p>
-            <div className="flex gap-2">
+            <div className="flex flex-col-reverse sm:flex-row gap-2">
               <button
                 type="button"
                 onClick={() => setDeletingRecord(null)}
-                className="flex-1 py-2 text-xs font-semibold border border-slate-300 rounded-lg text-slate-700"
+                className="w-full sm:flex-1 min-h-[44px] sm:min-h-0 py-2 text-xs font-semibold border border-slate-300 rounded-lg text-slate-700"
               >
                 Cancel
               </button>
@@ -934,7 +968,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
                   onDeleteDrayage(deletingRecord.id);
                   setDeletingRecord(null);
                 }}
-                className="flex-1 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
+                className="w-full sm:flex-1 min-h-[44px] sm:min-h-0 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg"
               >
                 Delete
               </button>

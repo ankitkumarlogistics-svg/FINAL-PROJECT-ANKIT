@@ -227,7 +227,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
           <button
             type="button"
             onClick={() => exportCustomSiToExcel(filteredRows)}
-            className="px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
             <span>Export Custom &amp; SI (.xlsx)</span>
@@ -285,7 +285,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
       {/* 1-Day-Before-CY-Cut Urgent Custom Clearance Alert */}
       {urgentAlerts.length > 0 && (
         <div className="bg-rose-50 border border-rose-300 rounded-xl p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-rose-900 font-bold text-xs sm:text-sm">
               <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0" />
               <span>
@@ -320,7 +320,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                           customStatus: 'DONE',
                         })
                       }
-                      className="px-2.5 py-1.5 text-[11px] font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-md whitespace-nowrap shrink-0"
+                      className="min-h-[40px] sm:min-h-0 px-3 py-1.5 text-[11px] font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-md whitespace-nowrap shrink-0"
                     >
                       Mark Done
                     </button>
@@ -341,17 +341,17 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by Booking No, Customer Name, Vessel, Custom Status or B/L Status..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
+            className="w-full pl-9 pr-3 py-2.5 sm:py-2 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
           />
         </div>
 
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 shrink-0">
+        <div className="grid grid-cols-3 sm:flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 shrink-0 w-full sm:w-auto">
           {(['ALL', 'PENDING', 'DONE'] as const).map((status) => (
             <button
               key={status}
               type="button"
               onClick={() => setDocFilter(status)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-2 sm:px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-[11px] sm:text-xs font-semibold rounded-md transition-colors whitespace-nowrap text-center ${
                 docFilter === status
                   ? 'bg-sky-700 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -360,8 +360,8 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
               {status === 'ALL'
                 ? `All (${stats.total})`
                 : status === 'PENDING'
-                ? `Doc Pending (${stats.pending})`
-                : `Doc Done (${stats.done})`}
+                ? `Pending (${stats.pending})`
+                : `Done (${stats.done})`}
             </button>
           ))}
         </div>
@@ -602,22 +602,35 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
             {filteredRows.map(({ booking, record }) => {
               const safeUrl = normalizeSafeExternalUrl(record.googleDriveLink);
               const isDone = record.docReceivedStatus === 'DONE';
+              const customDone = isCustomStatusDone(record.customStatus);
+              const urgentAlert = urgentAlertMap.get(booking.id);
+              const updatedBy = record.updatedByName || booking.updatedByName;
               return (
-                <div key={booking.id} className="p-4 space-y-3">
+                <div
+                  key={booking.id}
+                  className={`p-4 space-y-3 ${urgentAlert ? 'bg-rose-50/50' : 'bg-white'}`}
+                >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="font-mono font-bold text-sm text-sky-900">
-                        {booking.bookingNumber}
+                    <div className="min-w-0">
+                      <div className="font-mono font-bold text-sm text-sky-900 flex items-center gap-1.5 flex-wrap">
+                        <span>{booking.bookingNumber}</span>
+                        {urgentAlert && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-sans font-bold">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            Due
+                          </span>
+                        )}
                       </div>
-                      <div className="text-xs font-semibold text-slate-900 mt-0.5">
+                      <div className="text-xs font-semibold text-slate-900 mt-0.5 truncate">
                         {booking.customerCompany}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate">
                         {booking.pol || 'Japan'} &rarr; {booking.pod || booking.fpod || '-'}
+                        {updatedBy ? ` · By ${updatedBy}` : ''}
                       </div>
                     </div>
                     <span
-                      className={`px-2 py-0.5 text-[11px] font-bold rounded border ${
+                      className={`px-2 py-0.5 text-[11px] font-bold rounded border shrink-0 ${
                         isDone
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                           : 'bg-amber-50 text-amber-800 border-amber-200'
@@ -632,7 +645,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                       <div className="text-[10px] text-slate-500 uppercase font-semibold">
                         CY Cut Date
                       </div>
-                      <div className="font-mono font-semibold text-slate-900 tabular-nums">
+                      <div className={`font-mono font-semibold tabular-nums ${urgentAlert ? 'text-rose-700 font-bold' : 'text-slate-900'}`}>
                         {booking.cyCutDate || '-'}
                       </div>
                     </div>
@@ -643,16 +656,93 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-500 uppercase font-semibold">
-                        Custom Status
-                      </div>
-                      <div className="font-semibold text-slate-800">{record.customStatus}</div>
+                      <label className="block text-[10px] text-slate-500 uppercase font-semibold mb-1">
+                        DOC Received
+                      </label>
+                      <select
+                        value={record.docReceivedStatus}
+                        onChange={(e) =>
+                          handleQuickPatch(booking, record, {
+                            docReceivedStatus: e.target.value as CustomSiDocStatus,
+                          })
+                        }
+                        className={`w-full px-2 py-1.5 text-base sm:text-xs font-bold rounded-md border ${
+                          isDone
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        <option value="PENDING">PENDING</option>
+                        <option value="DONE">DONE</option>
+                      </select>
                     </div>
                     <div>
-                      <div className="text-[10px] text-slate-500 uppercase font-semibold">
-                        B/L Status
-                      </div>
-                      <div className="font-semibold text-slate-800">{record.blStatus}</div>
+                      <label className="block text-[10px] text-slate-500 uppercase font-semibold mb-1">
+                        Custom Status
+                      </label>
+                      <select
+                        value={
+                          CUSTOM_STATUS_OPTIONS.includes(record.customStatus)
+                            ? record.customStatus
+                            : '__CUSTOM__'
+                        }
+                        onChange={(e) => {
+                          if (e.target.value === '__CUSTOM__') {
+                            openEditModal(booking, record);
+                          } else {
+                            handleQuickPatch(booking, record, {
+                              customStatus: e.target.value,
+                            });
+                          }
+                        }}
+                        className={`w-full px-2 py-1.5 text-base sm:text-xs font-semibold border rounded-md ${
+                          customDone
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : urgentAlert
+                            ? 'bg-rose-50 border-rose-300 text-rose-900'
+                            : 'bg-white border-slate-200 text-slate-800'
+                        }`}
+                      >
+                        {CUSTOM_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                        {!CUSTOM_STATUS_OPTIONS.includes(record.customStatus) && (
+                          <option value="__CUSTOM__">{record.customStatus}</option>
+                        )}
+                      </select>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-[10px] text-slate-500 uppercase font-semibold mb-1">
+                        B/L &amp; S/I Status
+                      </label>
+                      <select
+                        value={
+                          BL_STATUS_OPTIONS.includes(record.blStatus)
+                            ? record.blStatus
+                            : '__CUSTOM__'
+                        }
+                        onChange={(e) => {
+                          if (e.target.value === '__CUSTOM__') {
+                            openEditModal(booking, record);
+                          } else {
+                            handleQuickPatch(booking, record, {
+                              blStatus: e.target.value,
+                            });
+                          }
+                        }}
+                        className="w-full px-2 py-1.5 text-base sm:text-xs font-semibold bg-white border border-slate-200 rounded-md text-slate-800"
+                      >
+                        {BL_STATUS_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                        {!BL_STATUS_OPTIONS.includes(record.blStatus) && (
+                          <option value="__CUSTOM__">{record.blStatus}</option>
+                        )}
+                      </select>
                     </div>
                   </div>
 
@@ -662,7 +752,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                         href={safeUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg"
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>Download Docs</span>
@@ -671,7 +761,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                       <button
                         type="button"
                         onClick={() => openEditModal(booking, record)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg"
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg"
                       >
                         <Link2 className="w-3.5 h-3.5" />
                         <span>Attach Google Link</span>
@@ -681,9 +771,9 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                     <button
                       type="button"
                       onClick={() => openEditModal(booking, record)}
-                      className="px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg"
+                      className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg"
                     >
-                      Update Status
+                      Edit Details
                     </button>
                   </div>
                 </div>
@@ -696,35 +786,35 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
       {/* Update Status & Google Link Modal */}
       {editingRow && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditingRow(null);
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
+            <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 truncate">
                   Custom &amp; S/I Status — {editingRow.booking.bookingNumber}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
                   {editingRow.booking.customerCompany} · CY Cut: {editingRow.booking.cyCutDate || '-'} · ETD: {editingRow.booking.etd || '-'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingRow(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-2 text-slate-400 hover:text-slate-700 rounded-lg"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveModal} className="p-5 space-y-4">
+            <form onSubmit={handleSaveModal} className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   DOC Received Status
@@ -735,7 +825,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                       key={status}
                       type="button"
                       onClick={() => setModalDocStatus(status)}
-                      className={`py-2 px-3 rounded-lg text-xs font-bold border transition-colors ${
+                      className={`min-h-[44px] sm:min-h-0 py-2 px-3 rounded-lg text-xs font-bold border transition-colors ${
                         modalDocStatus === status
                           ? status === 'DONE'
                             ? 'bg-emerald-700 text-white border-emerald-700'
@@ -759,7 +849,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                     list="custom-status-presets"
                     value={modalCustomStatus}
                     onChange={(e) => setModalCustomStatus(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-semibold"
                     placeholder="e.g. CLEARED"
                   />
                   <datalist id="custom-status-presets">
@@ -778,7 +868,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                     list="bl-status-presets"
                     value={modalBlStatus}
                     onChange={(e) => setModalBlStatus(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-semibold"
                     placeholder="e.g. S/I SUBMITTED"
                   />
                   <datalist id="bl-status-presets">
@@ -801,7 +891,7 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                     setLinkError(null);
                   }}
                   placeholder="https://drive.google.com/drive/folders/..."
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600 font-mono"
                 />
                 {linkError && (
                   <p className="text-[11px] font-semibold text-rose-600 mt-1">{linkError}</p>
@@ -820,21 +910,21 @@ export const CustomSiManagement: React.FC<CustomSiManagementProps> = ({
                   value={modalRemarks}
                   onChange={(e) => setModalRemarks(e.target.value)}
                   placeholder="Optional notes on export certificates, S/I cutoff, or B/L corrections..."
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
+                  className="w-full px-3 py-2 text-base sm:text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
                 />
               </div>
 
-              <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
+              <div className="pt-3 border-t border-slate-200 flex flex-col-reverse sm:flex-row justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setEditingRow(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-2xs"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-2xs"
                 >
                   Save Status &amp; Link
                 </button>

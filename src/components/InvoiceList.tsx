@@ -346,10 +346,10 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
               <button
                 type="button"
                 onClick={handleTriggerTeamReport}
-                className="px-3 py-1.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg shadow-xs flex items-center gap-1.5 transition-colors"
+                className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg shadow-xs flex items-center gap-1.5 transition-colors"
                 title="Generate detailed Team Briefing PDF with P&L, Overdue Payments, Received Payments & Shipping Line Payables"
               >
-                <FileText className="w-3.5 h-3.5 text-amber-300" />
+                <FileText className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <span>
                   Team Briefing PDF (P&amp;L, Overdue &amp; Received)
                   {selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
@@ -569,18 +569,18 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
         {/* Top Filter & Action Bar */}
-        <div className="p-4 border-b border-slate-200 bg-slate-50/70 space-y-3">
+        <div className="p-3 sm:p-4 border-b border-slate-200 bg-slate-50/70 space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             {/* Search Bar - High Visibility Input */}
-            <div className="flex flex-1 flex-wrap items-center gap-2 max-w-3xl">
-              <div className="relative flex-1 min-w-[200px]">
+            <div className="flex flex-1 flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 max-w-3xl">
+              <div className="relative flex-1 min-w-0 sm:min-w-[200px]">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder={t.searchInvoicesPlaceholder || 'Search by invoice #, booking #, or customer name...'}
-                  className="w-full pl-10 pr-9 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-lg shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-sky-600 focus:border-sky-600 placeholder:text-slate-400 transition-all font-medium text-slate-900"
+                  className="w-full pl-10 pr-9 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg shadow-2xs focus:outline-hidden focus:ring-2 focus:ring-sky-600 focus:border-sky-600 placeholder:text-slate-400 transition-all font-medium text-slate-900"
                 />
                 {searchTerm && (
                   <button
@@ -594,46 +594,48 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                 )}
               </div>
 
-              {/* Status Dropdown */}
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Filter className="w-3.5 h-3.5 text-slate-500 hidden sm:block" />
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-slate-700 font-semibold focus:ring-2 focus:ring-sky-600 shadow-2xs"
-                >
-                  <option value="ALL">{t.allStatuses}</option>
-                  <option value="PENDING">PENDING</option>
-                  <option value="UNPAID">UNPAID</option>
-                  <option value="PAID">PAID</option>
-                  <option value="PARTIAL">PARTIAL</option>
-                  <option value="OVERDUE">OVERDUE</option>
-                </select>
-              </div>
+              <div className={`grid ${canViewProfitLoss ? 'grid-cols-2' : 'grid-cols-1'} sm:flex items-center gap-2`}>
+                {/* Status Dropdown */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <Filter className="w-3.5 h-3.5 text-slate-500 hidden sm:block" />
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                    className="w-full sm:w-auto text-base sm:text-xs bg-white border border-slate-300 rounded-lg px-2.5 py-2.5 sm:py-2 text-slate-700 font-semibold focus:ring-2 focus:ring-sky-600 shadow-2xs"
+                  >
+                    <option value="ALL">{t.allStatuses}</option>
+                    <option value="PENDING">PENDING</option>
+                    <option value="UNPAID">UNPAID</option>
+                    <option value="PAID">PAID</option>
+                    <option value="PARTIAL">PARTIAL</option>
+                    <option value="OVERDUE">OVERDUE</option>
+                  </select>
+                </div>
 
-              {/* Internal P&L Filter */}
-              {canViewProfitLoss && (
-                <select
-                  value={plFilter}
-                  onChange={(e) => setPlFilter(e.target.value as any)}
-                  className="text-xs bg-white border border-amber-300 rounded-lg px-2.5 py-2 text-slate-800 font-semibold focus:ring-2 focus:ring-amber-500 shadow-2xs"
-                >
-                  <option value="ALL">All Cost &amp; P/L</option>
-                  <option value="PROFIT">Profitable Shipments</option>
-                  <option value="LOSS">Loss Shipments</option>
-                  <option value="COST_PENDING">Actual Cost Pending</option>
-                </select>
-              )}
+                {/* Internal P&L Filter */}
+                {canViewProfitLoss && (
+                  <select
+                    value={plFilter}
+                    onChange={(e) => setPlFilter(e.target.value as any)}
+                    className="w-full sm:w-auto text-base sm:text-xs bg-white border border-amber-300 rounded-lg px-2.5 py-2.5 sm:py-2 text-slate-800 font-semibold focus:ring-2 focus:ring-amber-500 shadow-2xs"
+                  >
+                    <option value="ALL">All Cost &amp; P/L</option>
+                    <option value="PROFIT">Profitable Shipments</option>
+                    <option value="LOSS">Loss Shipments</option>
+                    <option value="COST_PENDING">Actual Cost Pending</option>
+                  </select>
+                )}
+              </div>
             </div>
 
           {/* Right Action Buttons */}
-          <div className="flex items-center gap-2 shrink-0 justify-between sm:justify-end">
+          <div className="grid grid-cols-1 sm:flex items-center gap-2 shrink-0 w-full lg:w-auto justify-between sm:justify-end">
             {/* Excel download (Admin permission required) */}
             {canExportExcel && (
               <button
                 type="button"
                 onClick={handleExportSelected}
-                className="px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
+                className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
                 title="Download records in Excel"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
@@ -645,7 +647,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             <button
               type="button"
               onClick={onCreateNew}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors shrink-0"
+              className="w-full sm:w-auto justify-center min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors shrink-0"
             >
               <Plus className="w-4 h-4" />
               {t.addNewInvoice}
@@ -766,12 +768,13 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
 
                   {/* Customer & Ref */}
                   <div className="bg-slate-50/80 border border-slate-100 rounded-lg p-2.5 text-xs">
-                    <div className="font-bold text-slate-900 text-sm">{inv.customerName}</div>
+                    <div className="font-bold text-slate-900 text-sm truncate">{inv.customerName}</div>
                     <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
                       {inv.bookingNo && <span>Booking: <strong>{inv.bookingNo}</strong></span>}
                       {inv.shipmentNo && <span>· SHP: <strong>{inv.shipmentNo}</strong></span>}
                       {inv.blNo && <span>· B/L: <strong>{inv.blNo}</strong></span>}
                       {inv.quotationNo && <span>· QT: <strong>{inv.quotationNo}</strong></span>}
+                      {inv.updatedByName && <span>· By: <strong>{inv.updatedByName}</strong></span>}
                     </div>
                   </div>
 
@@ -849,81 +852,79 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                   </div>
                   )}
 
-                  {/* Mobile Action Bar */}
-                  <div className="pt-1 flex items-center gap-1.5">
-                    {/* Direct PDF Download */}
-                    <button
-                      type="button"
-                      onClick={() => onDownloadPdf(inv)}
-                      className="flex-1 py-2 px-3 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 active:scale-95 rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition-transform"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download PDF</span>
-                    </button>
-
-                    {/* Edit Cost & P&L */}
-                    {canEditCosting && (
+                  {/* Mobile Action Bar (2 spacious touch rows to avoid narrow overflow) */}
+                  <div className="pt-1 space-y-2">
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => onEditCosting(inv)}
-                        className="py-2 px-2.5 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg flex items-center gap-1"
-                        title="Manage Actual Shipment Cost & P/L"
+                        onClick={() => onDownloadPdf(inv)}
+                        className="flex-1 min-h-[44px] py-2 px-3 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 active:scale-95 rounded-lg flex items-center justify-center gap-1.5 shadow-xs transition-transform"
                       >
-                        <Calculator className="w-3.5 h-3.5" />
-                        <span>Cost</span>
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download PDF</span>
                       </button>
-                    )}
 
-                    {/* Send to Customer */}
-                    <button
-                      type="button"
-                      onClick={() => onSendCustomer(inv)}
-                      className="py-2 px-3 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 active:scale-95 rounded-lg flex items-center justify-center gap-1 transition-transform"
-                      title="Send Invoice"
-                    >
-                      <Mail className="w-3.5 h-3.5 text-emerald-700" />
-                      <span className="hidden xs:inline">Send</span>
-                    </button>
+                      {canEditCosting && (
+                        <button
+                          type="button"
+                          onClick={() => onEditCosting(inv)}
+                          className="min-h-[44px] py-2 px-3 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg flex items-center gap-1"
+                          title="Manage Actual Shipment Cost & P/L"
+                        >
+                          <Calculator className="w-3.5 h-3.5" />
+                          <span>Cost</span>
+                        </button>
+                      )}
 
-                    {/* Preview / View Invoice */}
-                    <button
-                      type="button"
-                      onClick={() => onView(inv)}
-                      className="p-2 text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg"
-                      title="Preview Invoice"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onSendCustomer(inv)}
+                        className="min-h-[44px] py-2 px-3 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 active:scale-95 rounded-lg flex items-center justify-center gap-1 transition-transform"
+                        title="Send Invoice"
+                      >
+                        <Mail className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Send</span>
+                      </button>
+                    </div>
 
-                    {/* Edit */}
-                    <button
-                      type="button"
-                      onClick={() => onEdit(inv)}
-                      className="p-2 text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg"
-                      title="Edit Invoice"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-
-                    {/* Duplicate */}
-                    <button
-                      type="button"
-                      onClick={() => onDuplicate(inv)}
-                      className="p-2 text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg"
-                      title="Duplicate"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </button>
-
-                    {/* Delete */}
-                    <button
-                      type="button"
-                      onClick={() => setDeletingInvoice(inv)}
-                      className="p-2 text-rose-600 bg-rose-50 hover:bg-rose-100 active:scale-95 rounded-lg"
-                      title="Delete"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="grid grid-cols-4 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onView(inv)}
+                        className="min-h-[40px] px-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg flex items-center justify-center gap-1"
+                        title="Preview Invoice"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>View</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onEdit(inv)}
+                        className="min-h-[40px] px-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg flex items-center justify-center gap-1"
+                        title="Edit Invoice"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDuplicate(inv)}
+                        className="min-h-[40px] px-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg flex items-center justify-center gap-1"
+                        title="Duplicate"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingInvoice(inv)}
+                        className="min-h-[40px] px-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 active:scale-95 rounded-lg flex items-center justify-center gap-1"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Del</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
@@ -1261,7 +1262,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
           onClose={() => setDeletingInvoice(null)}
         >
           <div
-            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150"
+            className="bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3 text-rose-600">
@@ -1276,11 +1277,11 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
             <p className="text-sm text-slate-600">
               Are you sure you want to delete invoice <strong className="text-slate-800">#{deletingInvoice.invoiceNo}</strong> for <strong className="text-slate-800">{deletingInvoice.customerName}</strong>? This action will permanently remove the record from Cloud Firestore and local storage.
             </p>
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeletingInvoice(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
               >
                 Cancel
               </button>
@@ -1290,7 +1291,7 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                   onDelete(deletingInvoice.id);
                   setDeletingInvoice(null);
                 }}
-                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm"
               >
                 Confirm Delete
               </button>
@@ -1320,7 +1321,7 @@ const DeleteInvoiceModalBackdrop: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

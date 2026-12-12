@@ -911,18 +911,18 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6 overflow-y-auto"
+        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
         onClick={(e) => {
           if (e.target === e.currentTarget) requestClose();
         }}
       >
         <div
-          className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl my-auto overflow-hidden flex flex-col max-h-[94vh] sm:max-h-[90vh]"
+          className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl my-auto overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
           <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0">
-            <div>
+            <div className="min-w-0 pr-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base sm:text-lg font-bold text-slate-900">
                   {initialData ? 'Edit Freight Invoice' : 'Create New Freight Invoice'}
@@ -941,7 +941,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
               type="button"
               onClick={requestClose}
               aria-label="Close modal"
-              className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition-colors"
+              className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition-colors shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
             >
               <X className="w-5 h-5" />
             </button>
@@ -950,12 +950,12 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
         {/* Autofill from Booking by Booking Number ONLY (Optional — leave blank for manual invoice) */}
         {availableBookings.length > 0 && !initialData && (
           <div className="px-4 sm:px-6 py-2.5 bg-sky-50 border-b border-sky-100 space-y-1.5 text-xs shrink-0">
-            <div ref={bookingSearchRef} className="relative flex items-center justify-between gap-2 max-w-xl">
+            <div ref={bookingSearchRef} className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-2 max-w-xl">
               <span className="font-semibold text-sky-900 flex items-center gap-1.5 shrink-0">
                 <Link2 className="w-4 h-4 text-sky-600" />
                 From Booking (Booking No):
               </span>
-              <div className="relative flex-1">
+              <div className="relative flex-1 w-full">
                 <Search className="w-3.5 h-3.5 text-sky-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -982,7 +982,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                     }
                   }}
                   placeholder="Search Booking No only..."
-                  className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-sky-300 rounded text-slate-900 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  className="w-full pl-8 pr-7 py-2 sm:py-1.5 text-base sm:text-xs bg-white border border-sky-300 rounded text-slate-900 font-mono font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
                 {bookingSearchQuery && (
                   <button
@@ -1059,7 +1059,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 value={formData.invoiceNo || ''}
                 onChange={(e) => handleFieldChange('invoiceNo', e.target.value.toUpperCase())}
                 placeholder="YTL-FI-133916"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-bold"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-bold"
               />
             </div>
 
@@ -1081,7 +1081,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       : {}),
                   }));
                 }}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
               />
             </div>
 
@@ -1124,7 +1124,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   setIsDueDateManual(true);
                   handleFieldChange('paymentDueDate', e.target.value);
                 }}
-                className="w-full px-3 py-2 text-sm border border-rose-300 bg-rose-50/40 rounded-lg focus:ring-2 focus:ring-rose-500 font-semibold"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-rose-300 bg-rose-50/40 rounded-lg focus:ring-2 focus:ring-rose-500 font-semibold"
               />
             </div>
 
@@ -1135,7 +1135,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
               <select
                 value={formData.status || 'PENDING'}
                 onChange={(e) => handleFieldChange('status', e.target.value as InvoiceStatus)}
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-medium"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-medium"
               >
                 <option value="PENDING">PENDING</option>
                 <option value="UNPAID">UNPAID</option>
@@ -1166,7 +1166,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   }
                 }}
                 placeholder="e.g. HBI CO., LTD"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
               />
               <datalist id="inv-customer-list">
                 {customers.map((c) => (
@@ -1184,7 +1184,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 value={formData.customerAddress || ''}
                 onChange={(e) => handleFieldChange('customerAddress', e.target.value)}
                 placeholder="e.g. YATOMI-SHI, TOKAI, AICHI"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
               />
             </div>
           </div>
@@ -1194,7 +1194,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
               Shipment & Logistics Parameters
             </h4>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Port from
@@ -1204,7 +1204,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.portFrom || ''}
                   onChange={(e) => handleFieldChange('portFrom', e.target.value.toUpperCase())}
                   placeholder="NAGOYA"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                 />
               </div>
 
@@ -1217,7 +1217,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.portTo || ''}
                   onChange={(e) => handleFieldChange('portTo', e.target.value.toUpperCase())}
                   placeholder="KARACHI"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                 />
               </div>
 
@@ -1230,7 +1230,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.shippingCompany || ''}
                   onChange={(e) => handleFieldChange('shippingCompany', e.target.value)}
                   placeholder="TS LINES"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -1243,7 +1243,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.vesselVoyage || ''}
                   onChange={(e) => handleFieldChange('vesselVoyage', e.target.value)}
                   placeholder="OKEE AURELIA 167W"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -1256,7 +1256,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.etd || ''}
                   onChange={(e) => handleFieldChange('etd', e.target.value)}
                   placeholder="30-Aug-2026"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -1269,7 +1269,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.eta || ''}
                   onChange={(e) => handleFieldChange('eta', e.target.value)}
                   placeholder="20-Sep-2026"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -1282,7 +1282,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.blNo || ''}
                   onChange={(e) => handleFieldChange('blNo', e.target.value)}
                   placeholder="120610087601"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
                 />
               </div>
 
@@ -1295,7 +1295,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.bookingNo || ''}
                   onChange={(e) => handleFieldChange('bookingNo', e.target.value.toUpperCase())}
                   placeholder="120BK6009764"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
                 />
               </div>
 
@@ -1308,7 +1308,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.shipmentNo || ''}
                   onChange={(e) => handleFieldChange('shipmentNo', e.target.value.toUpperCase())}
                   placeholder="SHP-2026-001"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
                 />
               </div>
 
@@ -1321,7 +1321,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.shipmentMode || ''}
                   onChange={(e) => handleFieldChange('shipmentMode', e.target.value)}
                   placeholder="Container"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -1332,14 +1332,14 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 <select
                   value={formData.freightTerm || 'PREPAID'}
                   onChange={(e) => handleFieldChange('freightTerm', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                 >
                   <option value="PREPAID">PREPAID</option>
                   <option value="COLLECT">COLLECT</option>
                 </select>
               </div>
 
-              <div className="sm:col-span-2 lg:col-span-1">
+              <div className="col-span-2 lg:col-span-1">
                 <div className="flex items-center justify-between gap-1 mb-1 flex-wrap">
                   <label className="block text-xs font-semibold text-sky-800">
                     Exchange Rate
@@ -1356,7 +1356,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           invoiceCurrency: 'USD',
                         }));
                       }}
-                      className={`px-1.5 py-0.5 rounded border font-bold transition-colors ${
+                      className={`px-2 py-1 sm:px-1.5 sm:py-0.5 rounded border font-bold transition-colors ${
                         isUsdMode
                           ? 'bg-emerald-700 text-white border-emerald-800 shadow-2xs'
                           : 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50'
@@ -1378,7 +1378,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                             invoiceCurrency: 'JPY',
                           }));
                         }}
-                        className={`px-1.5 py-0.5 rounded border font-mono font-bold transition-colors ${
+                        className={`px-2 py-1 sm:px-1.5 sm:py-0.5 rounded border font-mono font-bold transition-colors ${
                           formData.exchangeRate === r
                             ? 'bg-sky-700 text-white border-sky-800 shadow-2xs'
                             : 'bg-white text-slate-600 border-slate-300 hover:bg-sky-50'
@@ -1435,7 +1435,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       }));
                     }
                   }}
-                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-mono font-bold ${
+                  className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-mono font-bold ${
                     isUsdMode
                       ? 'border-emerald-400 bg-emerald-50/50 text-emerald-950 focus:ring-emerald-500 placeholder:text-emerald-700 placeholder:font-sans placeholder:font-semibold placeholder:text-xs'
                       : 'border-sky-300 bg-sky-50/40 text-slate-900 focus:ring-sky-500'
@@ -1448,17 +1448,17 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 )}
               </div>
 
-              <div>
+              <div className="col-span-2 sm:col-span-2 lg:col-span-1">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   No. of Containers
                 </label>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <input
                     type="number"
                     min="1"
                     value={formData.containerCount || 1}
                     onChange={(e) => handleContainerCountInput(parseInt(e.target.value) || 1)}
-                    className="w-20 px-3 py-2 text-sm border-2 border-sky-400 bg-sky-50/50 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-bold text-sky-950"
+                    className="w-20 px-3 py-2 text-base sm:text-sm border-2 border-sky-400 bg-sky-50/50 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-bold text-sky-950"
                   />
                   <div className="flex items-center gap-1">
                     {[1, 2, 3, 4].map((cnt) => (
@@ -1466,7 +1466,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         key={cnt}
                         type="button"
                         onClick={() => handleContainerCountInput(cnt)}
-                        className={`px-2 py-1.5 text-xs font-bold rounded border transition-colors ${
+                        className={`px-2.5 py-2 sm:px-2 sm:py-1.5 text-xs font-bold rounded border transition-colors ${
                           formData.containerCount === cnt
                             ? 'bg-sky-700 text-white border-sky-800 shadow-xs'
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
@@ -1494,7 +1494,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                     handleFieldChange('shipmentMode', `${formData.containerCount || 1} X ${newSize}`);
                     handleSyncContainerCharges(formData.containerCount, newSize);
                   }}
-                  className="w-full px-3 py-2 text-xs border border-sky-300 rounded-lg bg-white font-semibold text-slate-900"
+                  className="w-full px-3 py-2 text-base sm:text-xs border border-sky-300 rounded-lg bg-white font-semibold text-slate-900"
                 >
                   <option value="40' HC">40' High Cube (40' HC)</option>
                   <option value="20' GP">20' General Purpose (20' GP)</option>
@@ -1506,7 +1506,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
               </div>
 
               <div className="sm:col-span-2">
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                   <label className="text-xs font-bold text-sky-900">
                     Container Numbers (コンテナ番号)
                   </label>
@@ -1524,7 +1524,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.containerNumbers || ''}
                   onChange={(e) => handleFieldChange('containerNumbers', e.target.value.toUpperCase())}
                   placeholder="e.g. MSCU1234567, TGHU7654321, TEMU9876543"
-                  className="w-full px-3 py-2 text-xs border border-sky-300 rounded-lg bg-white font-mono font-semibold"
+                  className="w-full px-3 py-2 text-base sm:text-xs border border-sky-300 rounded-lg bg-white font-mono font-semibold"
                 />
               </div>
 
@@ -1539,7 +1539,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                     value={formData.sealNumbers || ''}
                     onChange={(e) => handleFieldChange('sealNumbers', e.target.value)}
                     placeholder="e.g. ML-JP048291"
-                    className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded bg-white"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono border border-slate-300 rounded bg-white"
                   />
                 </div>
                 <div>
@@ -1551,7 +1551,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                     value={formData.grossWeightKg || ''}
                     onChange={(e) => handleFieldChange('grossWeightKg', e.target.value)}
                     placeholder="e.g. 14,500 KG"
-                    className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded bg-white"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono border border-slate-300 rounded bg-white"
                   />
                 </div>
                 <div>
@@ -1563,7 +1563,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                     value={formData.measurementCbm || ''}
                     onChange={(e) => handleFieldChange('measurementCbm', e.target.value)}
                     placeholder="e.g. 68.4 CBM"
-                    className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded bg-white"
+                    className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono border border-slate-300 rounded bg-white"
                   />
                 </div>
               </div>
@@ -1636,7 +1636,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           value={item.details}
                           onChange={(e) => handleItemChange(index, 'details', e.target.value)}
                           placeholder="Freight / THC"
-                          className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white font-bold text-slate-800"
+                          className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-bold text-slate-800"
                         />
                         <datalist id={`item-types-${index}`}>
                           {COMMON_ITEM_TYPES.map((t) => (
@@ -1655,7 +1655,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           value={item.description}
                           onChange={(e) => handleItemChange(index, 'description', e.target.value)}
                           placeholder="e.g. OCEAN FREIGHT (40' HC)"
-                          className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white font-medium"
+                          className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-medium"
                         />
                       </div>
 
@@ -1669,7 +1669,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           onChange={(e) =>
                             handleItemChange(index, 'currency', e.target.value as 'USD' | 'JPY')
                           }
-                          className="w-full px-1.5 py-1.5 text-xs border border-sky-300 rounded bg-white font-mono font-bold text-sky-950"
+                          className="w-full px-1.5 py-2 sm:py-1.5 text-base sm:text-xs border border-sky-300 rounded bg-white font-mono font-bold text-sky-950"
                         >
                           <option value="USD">USD ($)</option>
                           <option value="JPY">JPY (¥)</option>
@@ -1688,7 +1688,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           onChange={(e) =>
                             handleItemChange(index, 'unitPrice', parseFloat(e.target.value) || 0)
                           }
-                          className="w-full px-2 py-1.5 text-xs border border-slate-300 rounded bg-white font-mono font-semibold"
+                          className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono font-semibold"
                         />
                       </div>
 
@@ -1742,7 +1742,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                               );
                             }
                           }}
-                          className={`w-full px-1.5 py-1.5 text-xs border rounded font-mono text-center font-bold transition-colors ${
+                          className={`w-full px-2 py-2 sm:py-1.5 text-base sm:text-xs border rounded font-mono text-center font-bold transition-colors ${
                             item.quantity !== undefined &&
                             item.quantity !== null &&
                             item.quantity > 0
@@ -1762,7 +1762,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           onChange={(e) =>
                             handleItemChange(index, 'taxRate', parseInt(e.target.value) || 0)
                           }
-                          className="w-full px-1 py-1.5 text-xs border border-slate-300 rounded bg-white font-mono font-semibold"
+                          className="w-full px-1.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono font-semibold"
                         >
                           <option value="0">0%</option>
                           <option value="10">10%</option>
@@ -1774,7 +1774,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         <label className="block text-[10px] font-bold text-slate-700 uppercase mb-0.5">
                           {isUsdMode ? 'USD Total' : 'JPY Total'}
                         </label>
-                        <span className="font-mono text-xs font-extrabold text-sky-950 block py-1 bg-white px-2 rounded border border-slate-200">
+                        <span className="font-mono text-xs font-extrabold text-sky-950 block py-2 sm:py-1 bg-white px-2 rounded border border-slate-200 tabular-nums">
                           {isUsdMode
                             ? formatInvoiceAmount(calculatedUsd, 'USD')
                             : `¥${calculatedJpy.toLocaleString()}`}
@@ -1787,7 +1787,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRemoveItem(index)}
-                          className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded"
+                          className="w-full sm:w-auto min-h-[38px] sm:min-h-0 p-2 sm:p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded flex items-center justify-center mx-auto"
                           title="Remove item"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1970,7 +1970,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                   value={formData.remarks || ''}
                   onChange={(e) => handleFieldChange('remarks', e.target.value)}
                   placeholder="SHIPPER - CARCADE INTERNATIONAL LTD."
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
 
@@ -1978,7 +1978,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2">
                   <div className="flex justify-between items-center text-xs text-slate-600">
                     <span>Sub Total (USD):</span>
-                    <span className="font-mono font-semibold text-slate-900">
+                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
                       {formatInvoiceAmount(formData.subTotalUsd || 0, 'USD')}
                     </span>
                   </div>
@@ -1994,14 +1994,14 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         onChange={(e) =>
                           handleFieldChange('discountUsd', roundUsd(parseFloat(e.target.value) || 0))
                         }
-                        className="w-full px-2 py-1 text-xs border border-slate-300 rounded text-right font-mono"
+                        className="w-full px-2.5 py-1.5 sm:py-1 text-base sm:text-xs border border-slate-300 rounded text-right font-mono"
                       />
                     </div>
                   </div>
 
                   <div className="border-t border-slate-300 pt-2 flex justify-between items-center bg-emerald-50 p-2.5 rounded">
                     <span className="font-bold text-slate-900 text-sm">Grand Total (USD):</span>
-                    <span className="font-mono font-extrabold text-lg text-emerald-800">
+                    <span className="font-mono font-extrabold text-lg text-emerald-800 tabular-nums">
                       {formatInvoiceAmount(formData.grandTotalUsd || 0, 'USD')}
                     </span>
                   </div>
@@ -2020,7 +2020,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                             roundUsd(parseFloat(e.target.value) || 0)
                           )
                         }
-                        className="w-full px-2 py-1 text-xs border border-sky-300 bg-white rounded text-right font-mono font-bold"
+                        className="w-full px-2.5 py-1.5 sm:py-1 text-base sm:text-xs border border-sky-300 bg-white rounded text-right font-mono font-bold"
                       />
                     </div>
                   </div>
@@ -2053,7 +2053,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2">
                   <div className="flex justify-between items-center text-xs text-slate-600">
                     <span>Sub Total (JPY):</span>
-                    <span className="font-mono font-semibold text-slate-900">
+                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
                       ¥{(formData.subTotalJpy || 0).toLocaleString()}
                     </span>
                   </div>
@@ -2068,14 +2068,14 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         onChange={(e) =>
                           handleFieldChange('discountJpy', parseInt(e.target.value) || 0)
                         }
-                        className="w-full px-2 py-1 text-xs border border-slate-300 rounded text-right font-mono"
+                        className="w-full px-2.5 py-1.5 sm:py-1 text-base sm:text-xs border border-slate-300 rounded text-right font-mono"
                       />
                     </div>
                   </div>
 
                   <div className="border-t border-slate-300 pt-2 flex justify-between items-center bg-emerald-50 p-2.5 rounded">
                     <span className="font-bold text-slate-900 text-sm">Grand Total (JPY):</span>
-                    <span className="font-mono font-extrabold text-lg text-emerald-800">
+                    <span className="font-mono font-extrabold text-lg text-emerald-800 tabular-nums">
                       ¥{(formData.grandTotalJpy || 0).toLocaleString()}
                     </span>
                   </div>
@@ -2090,7 +2090,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         onChange={(e) =>
                           handleFieldChange('amountReceivedJpy', parseInt(e.target.value) || 0)
                         }
-                        className="w-full px-2 py-1 text-xs border border-sky-300 bg-white rounded text-right font-mono font-bold"
+                        className="w-full px-2.5 py-1.5 sm:py-1 text-base sm:text-xs border border-sky-300 bg-white rounded text-right font-mono font-bold"
                       />
                     </div>
                   </div>
@@ -2224,7 +2224,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         setDirectActualCostUsd(roundUsd(Math.max(0, parseFloat(e.target.value) || 0)));
                       }}
                       placeholder="0.00"
-                      className="w-full px-3 py-2 text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
                     />
                   ) : (
                     <input
@@ -2237,7 +2237,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         setDirectActualCostJpy(Math.max(0, parseInt(e.target.value, 10) || 0));
                       }}
                       placeholder="0"
-                      className="w-full px-3 py-2 text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-amber-300 bg-amber-50/40 rounded-lg font-mono font-bold text-slate-900 focus:ring-2 focus:ring-amber-500 disabled:opacity-60"
                     />
                   )}
                 </div>
@@ -2265,7 +2265,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           value={ci.category}
                           onChange={(e) => handleCostItemChange(idx, 'category', e.target.value)}
                           placeholder="e.g. Drayage / Detention / Ocean Freight"
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white font-semibold disabled:opacity-60"
+                          className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-semibold disabled:opacity-60"
                         />
                         <datalist id={`aci-cat-${idx}`}>
                           {ACTUAL_COST_CATEGORIES.map((cat) => (
@@ -2284,7 +2284,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           value={ci.description}
                           onChange={(e) => handleCostItemChange(idx, 'description', e.target.value)}
                           placeholder="e.g. Extra port storage / carrier bill #"
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white disabled:opacity-60"
+                          className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white disabled:opacity-60"
                         />
                       </div>
 
@@ -2298,7 +2298,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           onChange={(e) =>
                             handleCostItemChange(idx, 'currency', e.target.value as 'USD' | 'JPY' | 'EURO')
                           }
-                          className="w-full px-1 py-1.5 border border-slate-300 rounded bg-white font-mono font-bold disabled:opacity-60"
+                          className="w-full px-1.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono font-bold disabled:opacity-60"
                         >
                           <option value="USD">USD</option>
                           <option value="JPY">JPY</option>
@@ -2330,7 +2330,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                             )
                           }
                           title="Actual Exchange Rate for this cost item"
-                          className={`w-full px-1.5 py-1.5 border rounded font-mono font-bold ${
+                          className={`w-full px-2 py-2 sm:py-1.5 text-base sm:text-xs border rounded font-mono font-bold ${
                             ci.currency === 'JPY' && !isUsdMode
                               ? 'border-slate-200 bg-slate-100 text-slate-400'
                               : 'border-sky-300 bg-sky-50/50 text-sky-950'
@@ -2351,11 +2351,11 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           onChange={(e) =>
                             handleCostItemChange(idx, 'unitCost', parseFloat(e.target.value) || 0)
                           }
-                          className="w-full px-2 py-1.5 border border-slate-300 rounded bg-white font-mono font-semibold disabled:opacity-60"
+                          className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono font-semibold disabled:opacity-60"
                         />
                       </div>
 
-                      <div className="col-span-3 sm:col-span-1">
+                      <div className="col-span-4 sm:col-span-1">
                         <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
                           Qty
                         </label>
@@ -2368,15 +2368,15 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                           onChange={(e) =>
                             handleCostItemChange(idx, 'quantity', parseFloat(e.target.value) || 1)
                           }
-                          className="w-full px-1.5 py-1.5 border border-slate-300 rounded bg-white font-mono text-center disabled:opacity-60"
+                          className="w-full px-2 py-2 sm:py-1.5 text-base sm:text-xs border border-slate-300 rounded bg-white font-mono text-center disabled:opacity-60"
                         />
                       </div>
 
-                      <div className="col-span-9 sm:col-span-1 text-right">
+                      <div className="col-span-8 sm:col-span-1 text-right">
                         <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">
                           {isUsdMode ? 'USD Cost' : 'JPY Cost'}
                         </label>
-                        <div className="font-mono font-extrabold text-slate-900 py-1.5 bg-slate-50 px-1.5 rounded border border-slate-200 tabular-nums">
+                        <div className="font-mono font-extrabold text-slate-900 py-2 sm:py-1.5 bg-slate-50 px-1.5 rounded border border-slate-200 tabular-nums">
                           {isUsdMode
                             ? formatInvoiceAmount(ci.lineCostUsd, 'USD')
                             : `¥${ci.lineCostJpy.toLocaleString()}`}
@@ -2394,7 +2394,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                             onChange={(e) =>
                               handleCostItemChange(idx, 'taxRate', parseInt(e.target.value, 10) || 0)
                             }
-                            className="px-1.5 py-0.5 border border-slate-300 rounded bg-white font-mono text-[11px]"
+                            className="px-1.5 py-1 sm:py-0.5 border border-slate-300 rounded bg-white font-mono text-sm sm:text-[11px]"
                           >
                             <option value="0">0%</option>
                             <option value="10">10%</option>
@@ -2408,7 +2408,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                             disabled={!canEditCosting}
                             value={ci.costDate || ''}
                             onChange={(e) => handleCostItemChange(idx, 'costDate', e.target.value)}
-                            className="px-1.5 py-0.5 border border-slate-300 rounded bg-white font-mono text-[11px]"
+                            className="px-1.5 py-1 sm:py-0.5 border border-slate-300 rounded bg-white font-mono text-sm sm:text-[11px]"
                           />
                         </div>
 
@@ -2430,7 +2430,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRemoveCostItem(idx)}
-                          className="text-[11px] text-rose-600 hover:text-rose-800 flex items-center gap-1 font-semibold"
+                          className="text-[11px] text-rose-600 hover:text-rose-800 flex items-center gap-1 font-semibold py-1"
                         >
                           <Trash2 className="w-3.5 h-3.5" /> Remove
                         </button>
@@ -2557,17 +2557,17 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
           </div>
 
           {/* Actions Sticky Footer */}
-          <div className="flex items-center justify-end gap-2.5 px-4 sm:px-6 py-3 bg-slate-50 border-t border-slate-200 shrink-0">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 px-4 sm:px-6 py-3 bg-slate-50 border-t border-slate-200 shrink-0">
             <button
               type="button"
               onClick={requestClose}
-              className="flex-1 sm:flex-none px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="flex-1 sm:flex-none px-6 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-700 rounded-lg hover:bg-sky-800 shadow-sm transition-colors"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-6 py-2.5 text-xs sm:text-sm font-bold text-white bg-sky-700 rounded-lg hover:bg-sky-800 shadow-sm transition-colors"
             >
               {initialData ? 'Update Freight Invoice' : 'Save & Generate Invoice'}
             </button>

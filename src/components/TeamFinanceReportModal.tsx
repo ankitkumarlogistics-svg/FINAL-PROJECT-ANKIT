@@ -378,52 +378,62 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto print:bg-white print:p-0 print:static"
+      className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto print:bg-white print:p-0 print:static"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="bg-slate-100 rounded-xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col overflow-hidden print:max-h-none print:shadow-none print:rounded-none print:bg-white"
+        className="bg-slate-100 rounded-t-2xl sm:rounded-xl shadow-2xl w-full max-w-6xl max-h-[92dvh] sm:max-h-[95vh] flex flex-col overflow-hidden print:max-h-none print:shadow-none print:rounded-none print:bg-white"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Action Bar (Not Printed) */}
-        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[10px] font-bold uppercase tracking-wider">
-                Team Briefing Report
-              </span>
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
-                Selling, Actual Shipping Cost, P&amp;L, Overdue &amp; Received Payments PDF
-              </h3>
+        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 print:hidden">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[10px] font-bold uppercase tracking-wider">
+                  Team Briefing Report
+                </span>
+                <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                  Selling, Actual Shipping Cost, P&amp;L, Overdue &amp; Received Payments PDF
+                </h3>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Clean multi-page A4 executive report designed for sharing status &amp; payment follow-ups with your team.
+              </p>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Clean multi-page A4 executive report designed for sharing status &amp; payment follow-ups with your team.
-            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="sm:hidden p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
+              aria-label="Close report"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
               onClick={handleDownloadPdf}
               disabled={isDownloading}
-              className="px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-60"
+              className="min-h-[44px] sm:min-h-0 px-3 sm:px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors disabled:opacity-60"
             >
               {isDownloading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Generating PDF...</span>
+                  <span>Generating...</span>
                 </>
               ) : downloadSuccess ? (
                 <>
                   <Check className="w-4 h-4 text-emerald-300" />
-                  <span>PDF Downloaded!</span>
+                  <span>Downloaded!</span>
                 </>
               ) : (
                 <>
                   <Download className="w-4 h-4" />
-                  <span>Download Professional PDF</span>
+                  <span>Download PDF</span>
                 </>
               )}
             </button>
@@ -431,7 +441,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
             <button
               type="button"
               onClick={() => printElement()}
-              className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-300 flex items-center gap-1.5"
+              className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg border border-slate-300 flex items-center justify-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
@@ -440,7 +450,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100"
+              className="hidden sm:flex p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100"
               aria-label="Close report"
             >
               <X className="w-5 h-5" />
@@ -451,13 +461,13 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
         {/* Report Configuration Controls (Not Printed) */}
         <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-2.5 space-y-2.5 text-xs shrink-0 print:hidden">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-sky-700" />
+            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+              <Calendar className="w-3.5 h-3.5 text-sky-700 shrink-0" />
               <span className="font-bold text-slate-700">Period / Scope:</span>
               <select
                 value={scope}
                 onChange={(e) => setScope(e.target.value as DateScope)}
-                className="bg-white border border-slate-300 rounded-md px-2.5 py-1 text-xs font-semibold text-slate-800"
+                className="flex-1 sm:flex-none bg-white border border-slate-300 rounded-md px-2.5 py-2 sm:py-1 text-base sm:text-xs font-semibold text-slate-800"
               >
                 {isFilteredViewActive && filteredInvoices && filteredInvoices.length > 0 && (
                   <option value="CURRENT_FILTER">
@@ -472,24 +482,24 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
             </div>
 
             {scope === 'CUSTOM' && (
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
                 <input
                   type="date"
                   value={fromDate}
                   onChange={(e) => setFromDate(e.target.value)}
-                  className="bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
+                  className="flex-1 sm:flex-none bg-white border border-slate-300 rounded px-2 py-1.5 sm:py-1 text-base sm:text-xs font-mono"
                 />
                 <span className="text-slate-500">to</span>
                 <input
                   type="date"
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
-                  className="bg-white border border-slate-300 rounded px-2 py-1 text-xs font-mono"
+                  className="flex-1 sm:flex-none bg-white border border-slate-300 rounded px-2 py-1.5 sm:py-1 text-base sm:text-xs font-mono"
                 />
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-3 ml-auto">
+            <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
               <label className="inline-flex items-center gap-1 cursor-pointer font-semibold text-slate-700">
                 <input
                   type="checkbox"
@@ -538,20 +548,20 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
             <span className="font-bold text-slate-600 shrink-0">Team Note (Optional):</span>
             <input
               type="text"
               value={teamNote}
               onChange={(e) => setTeamNote(e.target.value)}
               placeholder="e.g. Priority: Follow up overdue customers today and update pending shipping line bills before Friday."
-              className="flex-1 bg-white border border-slate-300 rounded-md px-2.5 py-1 text-xs text-slate-800"
+              className="flex-1 bg-white border border-slate-300 rounded-md px-2.5 py-2 sm:py-1 text-base sm:text-xs text-slate-800"
             />
           </div>
         </div>
 
         {/* Scrollable Preview Sheet (794px A4 width) */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-200/70 print:p-0 print:bg-white print:overflow-visible">
+        <div className="flex-1 overflow-y-auto overflow-x-auto p-3 sm:p-6 bg-slate-200/70 print:p-0 print:bg-white print:overflow-visible">
           <div
             ref={reportContainerRef}
             className="mx-auto w-[794px] max-w-[794px] bg-white shadow-xl border border-slate-300 p-5 space-y-4 print:shadow-none print:border-none print:p-0"

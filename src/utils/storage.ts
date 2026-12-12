@@ -19,6 +19,7 @@ import {
   CustomSiRecord,
   DrayageRecord,
   SalaryRecord,
+  ActivityLogEntry,
 } from '../types';
 import { DEFAULT_QUOTATION_TERMS, formatTermsListToText } from './interconnection';
 
@@ -1861,6 +1862,7 @@ export const STORAGE_KEYS = {
   CUSTOM_SI: 'ytl_custom_si_v2',
   DRAYAGES: 'ytl_drayages_v2',
   SALARIES: 'ytl_salaries_v2',
+  ACTIVITY_LOGS: 'ytl_activity_logs_v1',
   SESSION: 'ytl_auth_session_v2',
 };
 
@@ -2146,6 +2148,25 @@ export const getSalaries = (): SalaryRecord[] => {
 
 export const saveSalaries = (salaries: SalaryRecord[]): void => {
   localStorage.setItem(STORAGE_KEYS.SALARIES, JSON.stringify(salaries));
+};
+
+export const getActivityLogs = (): ActivityLogEntry[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.ACTIVITY_LOGS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveActivityLogs = (logs: ActivityLogEntry[]): void => {
+  try {
+    localStorage.setItem(STORAGE_KEYS.ACTIVITY_LOGS, JSON.stringify(logs.slice(0, 500)));
+  } catch {
+    // ignore storage quota errors
+  }
 };
 
 export const resetAllToDefault = (): void => {

@@ -275,6 +275,17 @@ function safeCell(value: unknown): string | number {
   return str.length > 45000 ? `${str.slice(0, 45000)}...` : str;
 }
 
+function formatUpdatedByCell(record?: {
+  updatedByName?: string;
+  updatedByUserId?: string;
+}): string {
+  if (!record) return '';
+  if (record.updatedByName && record.updatedByUserId) {
+    return `${record.updatedByName} (${record.updatedByUserId})`;
+  }
+  return record.updatedByName || record.updatedByUserId || '';
+}
+
 export function buildBackupSnapshotJson(record: unknown): string {
   try {
     const json = JSON.stringify(record);
@@ -363,6 +374,7 @@ export function buildAllBackupTabValues(
       'Freight Term',
       'Remarks',
       'Note',
+      'Last Updated By',
       'Created At',
       'Updated At',
     ],
@@ -409,6 +421,7 @@ export function buildAllBackupTabValues(
         b.freightTerm || '',
         b.remarks,
         b.note || '',
+        formatUpdatedByCell(b),
         b.createdAt,
         b.updatedAt,
       ].map(safeCell)
@@ -433,6 +446,7 @@ export function buildAllBackupTabValues(
       'B/L Status',
       'Google Docs Link',
       'Remarks',
+      'Last Updated By',
       'Updated At',
     ],
     ...yokohamaBookings.map((b) => {
@@ -452,6 +466,7 @@ export function buildAllBackupTabValues(
         rec?.blStatus || 'DRAFT S/I PENDING',
         rec?.googleDriveLink || '',
         rec?.remarks || '',
+        formatUpdatedByCell(rec || b),
         rec?.updatedAt || b.updatedAt,
       ].map(safeCell);
     }),
@@ -482,6 +497,7 @@ export function buildAllBackupTabValues(
       'Status',
       'Driver Contact',
       'Remarks',
+      'Last Updated By',
       'Updated At',
     ],
     ...sortedDrayages.map((d) =>
@@ -505,6 +521,7 @@ export function buildAllBackupTabValues(
         d.status,
         d.driverContact || '',
         d.remarks || '',
+        formatUpdatedByCell(d),
         d.updatedAt,
       ].map(safeCell)
     ),
@@ -539,6 +556,7 @@ export function buildAllBackupTabValues(
       'Net Profit / Loss',
       'Margin (%)',
       'Remarks',
+      'Last Updated By',
       'Updated At',
     ],
     ...data.invoices.map((inv) => {
@@ -572,6 +590,7 @@ export function buildAllBackupTabValues(
         invPl.hasCostEntered ? invPl.netProfitLossAmount : 0,
         invPl.hasCostEntered ? invPl.marginPct : 0,
         inv.remarks || '',
+        formatUpdatedByCell(inv),
         inv.updatedAt,
       ].map(safeCell);
     }),
@@ -675,6 +694,7 @@ export function buildAllBackupTabValues(
       'FX Rate',
       'Quoted Amount (JPY)',
       'Remarks',
+      'Last Updated By',
       'Updated At',
     ],
     ...data.quotations.map((q) =>
@@ -696,6 +716,7 @@ export function buildAllBackupTabValues(
         q.exchangeRate,
         q.totalSellingJpy,
         q.remarks,
+        formatUpdatedByCell(q),
         q.updatedAt,
       ].map(safeCell)
     ),
@@ -715,6 +736,7 @@ export function buildAllBackupTabValues(
       'Sales Person',
       'Remark 1',
       'Remark 2',
+      'Last Updated By',
       'Updated At',
     ],
     ...data.customers.map((c) =>
@@ -730,6 +752,7 @@ export function buildAllBackupTabValues(
         c.salesPerson,
         c.remark1,
         c.remark2,
+        formatUpdatedByCell(c),
         c.updatedAt,
       ].map(safeCell)
     ),
@@ -752,6 +775,7 @@ export function buildAllBackupTabValues(
       'POD',
       'FPOD',
       'Remarks',
+      'Last Updated By',
       'Updated At',
     ],
     ...data.kycRecords.map((k) =>
@@ -770,6 +794,7 @@ export function buildAllBackupTabValues(
         k.pod || '',
         k.fpod || '',
         k.remarks || '',
+        formatUpdatedByCell(k),
         k.updatedAt,
       ].map(safeCell)
     ),
@@ -793,6 +818,7 @@ export function buildAllBackupTabValues(
       'Payment Date',
       'Payment Method',
       'Remarks',
+      'Last Updated By',
       'Updated At',
     ],
     ...data.salaries.map((s) =>
@@ -812,6 +838,7 @@ export function buildAllBackupTabValues(
         s.paymentDate,
         s.paymentMethod,
         s.remarks || '',
+        formatUpdatedByCell(s),
         s.updatedAt,
       ].map(safeCell)
     ),

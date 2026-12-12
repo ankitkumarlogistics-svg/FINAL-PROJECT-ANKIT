@@ -281,7 +281,7 @@ export const DocumentViewModal: React.FC<DocumentViewModalProps> = ({
             type="button"
             onClick={handleDownloadPdf}
             disabled={isDownloadingPdf}
-            className="flex-1 py-2 px-3 text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 rounded-lg flex items-center justify-center gap-1.5 shadow-md active:scale-95 disabled:opacity-50"
+            className="flex-1 min-h-[44px] py-2 px-3 text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 rounded-lg flex items-center justify-center gap-1.5 shadow-md active:scale-95 disabled:opacity-50"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{downloadSuccess ? 'Downloaded!' : isDownloadingPdf ? 'Creating...' : 'Download PDF'}</span>
@@ -291,7 +291,7 @@ export const DocumentViewModal: React.FC<DocumentViewModalProps> = ({
             <button
               type="button"
               onClick={onOpenSendModal}
-              className="py-2 px-3 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg flex items-center justify-center gap-1 shadow-xs active:scale-95"
+              className="min-h-[44px] py-2 px-3.5 text-xs font-bold text-emerald-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg flex items-center justify-center gap-1 shadow-xs active:scale-95"
             >
               <Mail className="w-3.5 h-3.5 text-emerald-950" />
               <span>Send</span>
@@ -301,10 +301,10 @@ export const DocumentViewModal: React.FC<DocumentViewModalProps> = ({
           <button
             type="button"
             onClick={printElement}
-            className="py-2 px-2.5 text-xs font-bold text-slate-900 bg-amber-400 hover:bg-amber-300 rounded-lg flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] py-2 px-3 text-xs font-bold text-slate-900 bg-amber-400 hover:bg-amber-300 rounded-lg flex items-center justify-center"
             title="Print"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <Printer className="w-4 h-4" />
           </button>
         </div>
       </div>

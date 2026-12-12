@@ -69,27 +69,27 @@ export const KycPrintModal: React.FC<KycPrintModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
-        className="relative bg-white rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden my-6 border border-slate-200"
+        className="relative bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92dvh] flex flex-col overflow-hidden sm:my-6 border border-slate-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header Bar */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 bg-slate-50">
-          <div className="flex items-center gap-2">
-            <FileCheck2 className="w-5 h-5 text-emerald-700" />
-            <h3 className="text-base sm:text-lg font-bold text-slate-900">
+        <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0">
+          <div className="flex items-center gap-2 min-w-0 pr-2">
+            <FileCheck2 className="w-5 h-5 text-emerald-700 shrink-0" />
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 truncate">
               KYC Verification Document Generator
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg"
+            className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-lg shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>
@@ -97,7 +97,7 @@ export const KycPrintModal: React.FC<KycPrintModalProps> = ({
 
         {/* Step 1: Confirmation Prompt (Requested: "MUJE YE KYC PRINT KA OPTION HO TAB MUJE SE ASK KARE .JAB KYC PRINT KARU TO KYC SE -->>HEAD KA DATA NA AYE FPOD POD") */}
         {!hasConfirmed ? (
-          <div className="p-6 sm:p-8 space-y-6">
+          <div className="p-4 sm:p-8 space-y-5 sm:space-y-6 overflow-y-auto flex-1">
             <div className="flex items-start gap-4 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
               <AlertCircle className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
               <div className="space-y-1 text-sm">
@@ -137,48 +137,48 @@ export const KycPrintModal: React.FC<KycPrintModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => setHasConfirmed(true)}
-                className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-sm"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg shadow-sm"
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Yes, Confirm & Generate KYC (Exclude Schedule Head)</span>
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Yes, Confirm &amp; Generate KYC</span>
               </button>
             </div>
           </div>
         ) : (
           /* Step 2: KYC Print Preview */
-          <div className="p-4 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-slate-200">
-              <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-bold">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+          <div className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-200">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-bold">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>Schedule Head Excluded (POD / FPOD / Vessel / Voyage Hidden)</span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
                   disabled={isDownloading}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                  className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isDownloading ? 'Exporting PDF...' : 'Download KYC PDF'}</span>
+                  <span>{isDownloading ? 'Exporting PDF...' : 'Download PDF'}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={handlePrint}
-                  className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs transition-colors"
+                  className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-4 py-2 sm:py-1.5 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs transition-colors"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print Document</span>
@@ -187,7 +187,7 @@ export const KycPrintModal: React.FC<KycPrintModalProps> = ({
             </div>
 
             {/* Document Print Area */}
-            <div className="max-h-[70vh] overflow-y-auto border border-slate-300 rounded-xl bg-slate-100 p-2 sm:p-6">
+            <div className="max-h-[65vh] overflow-auto border border-slate-300 rounded-xl bg-slate-100 p-2 sm:p-6">
               <div
                 ref={printAreaRef}
                 id="kyc-print-area"

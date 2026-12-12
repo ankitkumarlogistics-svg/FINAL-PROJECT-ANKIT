@@ -22,6 +22,8 @@ import {
   CustomSiRecord,
   DrayageRecord,
   SalaryRecord,
+  ActivityLogEntry,
+  AuditActionType,
 } from './types';
 import {
   getCompanyProfile,
@@ -62,6 +64,8 @@ import {
   saveDrayages,
   getSalaries,
   saveSalaries,
+  getActivityLogs,
+  saveActivityLogs,
 } from './utils/storage';
 import {
   initializeAndSeedCloudData,
@@ -113,6 +117,8 @@ import {
   subscribeToCloudSalaries,
   saveSalaryToCloud,
   deleteSalaryFromCloud,
+  subscribeToCloudActivityLogs,
+  saveActivityLogToCloud,
   subscribeToCloudStatus,
   getCloudStatus,
   CloudSyncStatus,
@@ -221,6 +227,7 @@ export default function App() {
   const [customSiRecords, setCustomSiRecords] = useState<CustomSiRecord[]>(getCustomSiRecords);
   const [drayages, setDrayages] = useState<DrayageRecord[]>(getDrayages);
   const [salaries, setSalaries] = useState<SalaryRecord[]>(getSalaries);
+  const [activityLogs, setActivityLogs] = useState<ActivityLogEntry[]>(getActivityLogs);
 
   const t = translations[language];
 
@@ -374,7 +381,9 @@ export default function App() {
 
       const logsToFlush = [...pendingBackupLogsRef.current];
       const datasetSnapshot = targetDataset || latestDatasetRef.current;
-      const actor = session.currentUser?.userId || 'System';
+      const actor = session.currentUser
+        ? `${session.currentUser.name} (${session.currentUser.userId}) [${session.currentUser.role}]`
+        : 'System';
 
       setIsBackupSyncing(true);
       setBackupSyncError(null);
@@ -419,7 +428,68 @@ export default function App() {
         setIsBackupSyncing(false);
       }
     },
-    [session.currentUser?.userId]
+    [session.currentUser]
+  );
+
+  const stampAuditFields = useCallback(
+    <
+      T extends {
+        createdByName?: string;
+        createdByUserId?: string;
+        updatedByName?: string;
+        updatedByUserId?: string;
+        updatedByRole?: 'ADMIN' | 'STAFF' | 'SYSTEM';
+      },
+    >(
+      record: T,
+      existing?: { createdByName?: string; createdByUserId?: string }
+    ): T => {
+      const userName = session.currentUser?.name || 'System';
+      const userId = session.currentUser?.userId || 'system';
+      const userRole = session.currentUser?.role || 'SYSTEM';
+      return {
+        ...record,
+        createdByName: existing?.createdByName || record.createdByName || userName,
+        createdByUserId: existing?.createdByUserId || record.createdByUserId || userId,
+        updatedByName: userName,
+        updatedByUserId: userId,
+        updatedByRole: userRole,
+      };
+    },
+    [session.currentUser]
+  );
+
+  const recordTeamActivity = useCallback(
+    (
+      action: AuditActionType,
+      moduleName: string,
+      recordRef: string,
+      summary: string,
+      recordId?: string,
+      details?: string
+    ) => {
+      const current = session.currentUser;
+      const entry: ActivityLogEntry = {
+        id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`.slice(0, 128),
+        timestamp: new Date().toISOString().slice(0, 50),
+        action,
+        module: (moduleName || 'System').slice(0, 60),
+        recordId: recordId ? String(recordId).slice(0, 128) : undefined,
+        recordRef: (recordRef || '-').slice(0, 150),
+        userId: (current?.userId || 'system').slice(0, 100),
+        userName: (current?.name || 'System').slice(0, 150),
+        userRole: current?.role || 'SYSTEM',
+        summary: (summary || 'Updated record').slice(0, 500),
+        details: details ? details.slice(0, 1000) : undefined,
+      };
+      setActivityLogs((prev) => {
+        const next = [entry, ...prev].slice(0, 500);
+        saveActivityLogs(next);
+        return next;
+      });
+      saveActivityLogToCloud(entry).catch(console.error);
+    },
+    [session.currentUser]
   );
 
   const recordBackupChange = useCallback(
@@ -429,7 +499,12 @@ export default function App() {
       recordRef: string,
       summary: string,
       snapshotData: unknown,
-      datasetOverride?: Partial<FullBackupDataset>
+      datasetOverride?: Partial<FullBackupDataset>,
+      auditOverride?: {
+        action?: AuditActionType;
+        recordId?: string;
+        details?: string;
+      }
     ) => {
       if (datasetOverride) {
         latestDatasetRef.current = {
@@ -438,13 +513,17 @@ export default function App() {
         };
       }
 
+      const actorDisplay = session.currentUser
+        ? `${session.currentUser.name} (${session.currentUser.userId}) [${session.currentUser.role}]`
+        : 'System';
+
       const entry: BackupChangeLogEntry = {
         id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         timestamp: new Date().toISOString(),
         action,
         module,
         recordRef: recordRef || '-',
-        changedBy: session.currentUser?.userId || 'System',
+        changedBy: actorDisplay,
         summary,
         snapshotJson: buildBackupSnapshotJson(snapshotData),
       };
@@ -453,6 +532,15 @@ export default function App() {
       pendingBackupLogsRef.current = nextLogs;
       setPendingBackupLogs(nextLogs);
       saveStoredPendingBackupLogs(nextLogs);
+
+      recordTeamActivity(
+        auditOverride?.action || action,
+        module,
+        recordRef,
+        summary,
+        auditOverride?.recordId,
+        auditOverride?.details
+      );
 
       const cfg = backupConfigRef.current;
       if (
@@ -469,7 +557,7 @@ export default function App() {
         }, 900);
       }
     },
-    [executeSheetBackupSync, session.currentUser?.userId]
+    [executeSheetBackupSync, recordTeamActivity, session.currentUser]
   );
 
   // Google Sheets OAuth listener (keeps token strictly in memory)
@@ -648,6 +736,7 @@ export default function App() {
     const unsubCustomSi = subscribeToCloudCustomSiRecords(setCustomSiRecords);
     const unsubDrayages = subscribeToCloudDrayages(setDrayages);
     const unsubSalaries = subscribeToCloudSalaries(setSalaries);
+    const unsubActivityLogs = subscribeToCloudActivityLogs(setActivityLogs);
 
     return () => {
       unsubStatus();
@@ -668,6 +757,7 @@ export default function App() {
       unsubCustomSi();
       unsubDrayages();
       unsubSalaries();
+      unsubActivityLogs();
     };
   }, []);
 
@@ -896,22 +986,24 @@ export default function App() {
 
   // --- Booking CRUD Handlers + Cross-Module Cascade Sync ---
   const handleSaveBooking = (booking: BookingConfirmation) => {
-    const exists = bookings.some((b) => b.id === booking.id);
+    const existing = bookings.find((b) => b.id === booking.id);
+    const exists = Boolean(existing);
+    const stampedBooking = stampAuditFields(booking, existing);
     const updated = exists
-      ? bookings.map((b) => (b.id === booking.id ? booking : b))
-      : [booking, ...bookings];
+      ? bookings.map((b) => (b.id === stampedBooking.id ? stampedBooking : b))
+      : [stampedBooking, ...bookings];
     setBookings(updated);
     saveBookings(updated);
-    saveBookingToCloud(booking).catch(console.error);
+    saveBookingToCloud(stampedBooking).catch(console.error);
 
     // Cascade shared booking details across connected Freight Invoices (Quotations remain standalone)
     const targetKeys = {
-      id: booking.id,
-      bookingNo: booking.bookingNumber,
-      shipmentNo: booking.shipmentNo,
-      blNo: booking.blNo,
+      id: stampedBooking.id,
+      bookingNo: stampedBooking.bookingNumber,
+      shipmentNo: stampedBooking.shipmentNo,
+      blNo: stampedBooking.blNo,
     };
-    const vesselVoy = `${booking.vessel} ${booking.voyage}`.trim();
+    const vesselVoy = `${stampedBooking.vessel} ${stampedBooking.voyage}`.trim();
     const now = new Date().toISOString();
 
     let invsChanged = false;
@@ -928,24 +1020,27 @@ export default function App() {
         )
       ) {
         invsChanged = true;
-        const patched: FreightInvoice = {
-          ...inv,
-          linkedBookingId: booking.id,
-          bookingNo: booking.bookingNumber,
-          shipmentNo: booking.shipmentNo || inv.shipmentNo,
-          blNo: booking.blNo || inv.blNo,
-          customerName: booking.customerCompany || inv.customerName,
-          shippingCompany: booking.shippingCompany || inv.shippingCompany,
-          vesselVoyage: vesselVoy || inv.vesselVoyage,
-          portFrom: booking.pol || booking.por || inv.portFrom,
-          portTo: booking.pod || inv.portTo,
-          etd: booking.etd || inv.etd,
-          eta: booking.eta || inv.eta,
-          containerCount: booking.containerCount || inv.containerCount,
-          containerSize: booking.containerSize || inv.containerSize,
-          containerNumbers: booking.containerNumbers || inv.containerNumbers,
-          updatedAt: now,
-        };
+        const patched: FreightInvoice = stampAuditFields(
+          {
+            ...inv,
+            linkedBookingId: stampedBooking.id,
+            bookingNo: stampedBooking.bookingNumber,
+            shipmentNo: stampedBooking.shipmentNo || inv.shipmentNo,
+            blNo: stampedBooking.blNo || inv.blNo,
+            customerName: stampedBooking.customerCompany || inv.customerName,
+            shippingCompany: stampedBooking.shippingCompany || inv.shippingCompany,
+            vesselVoyage: vesselVoy || inv.vesselVoyage,
+            portFrom: stampedBooking.pol || stampedBooking.por || inv.portFrom,
+            portTo: stampedBooking.pod || inv.portTo,
+            etd: stampedBooking.etd || inv.etd,
+            eta: stampedBooking.eta || inv.eta,
+            containerCount: stampedBooking.containerCount || inv.containerCount,
+            containerSize: stampedBooking.containerSize || inv.containerSize,
+            containerNumbers: stampedBooking.containerNumbers || inv.containerNumbers,
+            updatedAt: now,
+          },
+          inv
+        );
         saveInvoiceToCloud(patched).catch(console.error);
         return patched;
       }
@@ -958,15 +1053,15 @@ export default function App() {
 
     // Auto-create or sync Custom & SI record when Custom By is Yokohama Trading
     let nextCustomSiRecords = customSiRecords;
-    if (booking.customBy === 'YOKOHAMA_TRADING') {
+    if (stampedBooking.customBy === 'YOKOHAMA_TRADING') {
       const existingCsi =
-        customSiRecords.find((r) => r.bookingId === booking.id) ||
-        customSiRecords.find((r) => r.bookingNumber === booking.bookingNumber);
+        customSiRecords.find((r) => r.bookingId === stampedBooking.id) ||
+        customSiRecords.find((r) => r.bookingNumber === stampedBooking.bookingNumber);
       if (!existingCsi) {
-        const newCsi: CustomSiRecord = {
-          id: `csi-${booking.id}`,
-          bookingId: booking.id,
-          bookingNumber: booking.bookingNumber,
+        const newCsi: CustomSiRecord = stampAuditFields<CustomSiRecord>({
+          id: `csi-${stampedBooking.id}`,
+          bookingId: stampedBooking.id,
+          bookingNumber: stampedBooking.bookingNumber,
           docReceivedStatus: 'PENDING',
           customStatus: 'PENDING',
           blStatus: 'DRAFT S/I PENDING',
@@ -974,18 +1069,24 @@ export default function App() {
           remarks: '',
           createdAt: now,
           updatedAt: now,
-        };
+        });
         nextCustomSiRecords = [newCsi, ...customSiRecords];
         setCustomSiRecords(nextCustomSiRecords);
         saveCustomSiRecords(nextCustomSiRecords);
         saveCustomSiRecordToCloud(newCsi).catch(console.error);
-      } else if (existingCsi.bookingNumber !== booking.bookingNumber || existingCsi.bookingId !== booking.id) {
-        const syncedCsi: CustomSiRecord = {
-          ...existingCsi,
-          bookingId: booking.id,
-          bookingNumber: booking.bookingNumber,
-          updatedAt: now,
-        };
+      } else if (
+        existingCsi.bookingNumber !== stampedBooking.bookingNumber ||
+        existingCsi.bookingId !== stampedBooking.id
+      ) {
+        const syncedCsi: CustomSiRecord = stampAuditFields(
+          {
+            ...existingCsi,
+            bookingId: stampedBooking.id,
+            bookingNumber: stampedBooking.bookingNumber,
+            updatedAt: now,
+          },
+          existingCsi
+        );
         nextCustomSiRecords = customSiRecords.map((r) => (r.id === existingCsi.id ? syncedCsi : r));
         setCustomSiRecords(nextCustomSiRecords);
         saveCustomSiRecords(nextCustomSiRecords);
@@ -996,14 +1097,15 @@ export default function App() {
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
       'Bookings',
-      booking.bookingNumber,
-      `${booking.customerCompany} · ${booking.pol || 'Japan'} -> ${booking.pod || ''} (CY Cut: ${booking.cyCutDate || '—'})`,
-      booking,
+      stampedBooking.bookingNumber,
+      `${stampedBooking.customerCompany} · ${stampedBooking.pol || 'Japan'} -> ${stampedBooking.pod || ''} (CY Cut: ${stampedBooking.cyCutDate || '—'}) · Status: ${stampedBooking.status}`,
+      stampedBooking,
       {
         bookings: updated,
         invoices: invsChanged ? syncedInvs : invoices,
         customSiRecords: nextCustomSiRecords,
-      }
+      },
+      { recordId: stampedBooking.id }
     );
   };
 
@@ -1019,13 +1121,14 @@ export default function App() {
       target?.bookingNumber || id,
       `Deleted booking ${target?.bookingNumber || id} (${target?.customerCompany || ''})`,
       target || { id },
-      { bookings: updated }
+      { bookings: updated },
+      { recordId: id }
     );
   };
 
   const handleDuplicateBooking = (booking: BookingConfirmation) => {
     const randomNum = Math.floor(100000 + Math.random() * 900000);
-    const duplicated: BookingConfirmation = {
+    const duplicated: BookingConfirmation = stampAuditFields({
       ...booking,
       id: `bkg-${Date.now()}`,
       bookingNumber: `TYO${randomNum}`,
@@ -1033,7 +1136,7 @@ export default function App() {
       status: 'DRAFT',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-    };
+    });
     const updated = [duplicated, ...bookings];
     setBookings(updated);
     saveBookings(updated);
@@ -1044,7 +1147,8 @@ export default function App() {
       duplicated.bookingNumber,
       `Duplicated booking from ${booking.bookingNumber} for ${duplicated.customerCompany}`,
       duplicated,
-      { bookings: updated }
+      { bookings: updated },
+      { action: 'DUPLICATE', recordId: duplicated.id }
     );
   };
 
@@ -1063,20 +1167,23 @@ export default function App() {
 
   // --- Standalone Quotation CRUD Handlers (Zero linkage to Bookings, Invoices, or Costing) ---
   const handleSaveQuotation = (quotation: Quotation) => {
-    const exists = quotations.some((q) => q.id === quotation.id);
+    const existing = quotations.find((q) => q.id === quotation.id);
+    const exists = Boolean(existing);
+    const stampedQuotation = stampAuditFields(quotation, existing);
     const updated = exists
-      ? quotations.map((q) => (q.id === quotation.id ? quotation : q))
-      : [quotation, ...quotations];
+      ? quotations.map((q) => (q.id === stampedQuotation.id ? stampedQuotation : q))
+      : [stampedQuotation, ...quotations];
     setQuotations(updated);
     saveQuotations(updated);
-    saveQuotationToCloud(quotation).catch(console.error);
+    saveQuotationToCloud(stampedQuotation).catch(console.error);
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
       'Quotations',
-      quotation.quotationNo,
-      `${quotation.shippingCompany || 'Quote'} · ${quotation.portFrom} -> ${quotation.portTo} (¥${Math.round(quotation.totalSellingJpy || 0).toLocaleString()})`,
-      quotation,
-      { quotations: updated }
+      stampedQuotation.quotationNo,
+      `${stampedQuotation.shippingCompany || 'Quote'} · ${stampedQuotation.portFrom} -> ${stampedQuotation.portTo} (¥${Math.round(stampedQuotation.totalSellingJpy || 0).toLocaleString()})`,
+      stampedQuotation,
+      { quotations: updated },
+      { recordId: stampedQuotation.id }
     );
   };
 
@@ -1137,28 +1244,33 @@ export default function App() {
       ? Math.round(invoice.grandTotalJpy || 0)
       : jpyFallback.grandTotalJpy;
 
-    const normalized: FreightInvoice = {
-      ...invoice,
-      items: normalizedItems,
-      invoiceNo:
-        (invoice.invoiceNo || '').trim() ||
-        `YTL-FI-${Math.floor(100000 + Math.random() * 900000)}`,
-      invoiceCurrency: fin.currency,
-      subTotalJpy: resolvedSubTotalJpy,
-      discountJpy: fin.isUsdInvoice ? 0 : Math.round(invoice.discountJpy || 0),
-      grandTotalJpy: resolvedGrandTotalJpy,
-      amountReceivedJpy: fin.isUsdInvoice ? 0 : fin.receivedJpy,
-      outstandingBalanceJpy: fin.isUsdInvoice ? 0 : fin.outstandingJpy,
-      subTotalUsd: fin.isUsdInvoice ? invoice.subTotalUsd : 0,
-      discountUsd: fin.isUsdInvoice ? invoice.discountUsd : 0,
-      grandTotalUsd: fin.isUsdInvoice ? fin.totalUsd : 0,
-      amountReceivedUsd: fin.isUsdInvoice ? fin.receivedUsd : 0,
-      outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : 0,
-      status: fin.invoiceStatus,
-      createdAt: invoice.createdAt || new Date().toISOString(),
-    };
+    const existingInv = invoices.find((i) => i.id === invoice.id);
+    const exists = Boolean(existingInv);
 
-    const exists = invoices.some((i) => i.id === normalized.id);
+    const normalized: FreightInvoice = stampAuditFields(
+      {
+        ...invoice,
+        items: normalizedItems,
+        invoiceNo:
+          (invoice.invoiceNo || '').trim() ||
+          `YTL-FI-${Math.floor(100000 + Math.random() * 900000)}`,
+        invoiceCurrency: fin.currency,
+        subTotalJpy: resolvedSubTotalJpy,
+        discountJpy: fin.isUsdInvoice ? 0 : Math.round(invoice.discountJpy || 0),
+        grandTotalJpy: resolvedGrandTotalJpy,
+        amountReceivedJpy: fin.isUsdInvoice ? 0 : fin.receivedJpy,
+        outstandingBalanceJpy: fin.isUsdInvoice ? 0 : fin.outstandingJpy,
+        subTotalUsd: fin.isUsdInvoice ? invoice.subTotalUsd : 0,
+        discountUsd: fin.isUsdInvoice ? invoice.discountUsd : 0,
+        grandTotalUsd: fin.isUsdInvoice ? fin.totalUsd : 0,
+        amountReceivedUsd: fin.isUsdInvoice ? fin.receivedUsd : 0,
+        outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : 0,
+        status: fin.invoiceStatus,
+        createdAt: invoice.createdAt || new Date().toISOString(),
+      },
+      existingInv
+    );
+
     const updated = exists
       ? invoices.map((i) => (i.id === normalized.id ? normalized : i))
       : [normalized, ...invoices];
@@ -1200,12 +1312,15 @@ export default function App() {
             (normalized.shipmentNo && b.shipmentNo !== normalized.shipmentNo)
           ) {
             bkChanged = true;
-            const patched: BookingConfirmation = {
-              ...b,
-              blNo: normalized.blNo || b.blNo,
-              shipmentNo: normalized.shipmentNo || b.shipmentNo,
-              updatedAt: now,
-            };
+            const patched: BookingConfirmation = stampAuditFields(
+              {
+                ...b,
+                blNo: normalized.blNo || b.blNo,
+                shipmentNo: normalized.shipmentNo || b.shipmentNo,
+                updatedAt: now,
+              },
+              b
+            );
             saveBookingToCloud(patched).catch(console.error);
             return patched;
           }
@@ -1219,13 +1334,45 @@ export default function App() {
       }
     }
 
+    const prevHistoryLen = existingInv?.paymentHistory?.length || 0;
+    const nextHistoryLen = normalized.paymentHistory?.length || 0;
+    const isNewPayment = exists && nextHistoryLen > prevHistoryLen;
+    const latestTxn = isNewPayment
+      ? normalized.paymentHistory![nextHistoryLen - 1]
+      : undefined;
+    const isDueDateOnlyChange =
+      exists &&
+      !isNewPayment &&
+      existingInv?.paymentDueDate !== normalized.paymentDueDate &&
+      existingInv?.grandTotalJpy === normalized.grandTotalJpy &&
+      existingInv?.grandTotalUsd === normalized.grandTotalUsd;
+
+    const activityAction: AuditActionType = isNewPayment
+      ? 'PAYMENT'
+      : exists && existingInv?.status !== normalized.status
+      ? 'STATUS'
+      : exists
+      ? 'UPDATE'
+      : 'CREATE';
+
+    const activityModule = isNewPayment || isDueDateOnlyChange
+      ? 'Customer Payments'
+      : 'Freight Invoices';
+
+    const summaryText = isNewPayment && latestTxn
+      ? `Recorded payment for ${normalized.customerName} (${fin.isUsdInvoice ? `$${(latestTxn.amountUsd || 0).toLocaleString()}` : `¥${(latestTxn.amountJpy || 0).toLocaleString()}`}) · Now ${fin.displayStatus}`
+      : isDueDateOnlyChange
+      ? `Updated payment due date for ${normalized.customerName} to ${normalized.paymentDueDate}`
+      : `${normalized.customerName} · ${fin.currency} ${fin.totalAmount} · ${fin.displayStatus}`;
+
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
-      'Freight Invoices',
+      activityModule,
       normalized.invoiceNo,
-      `${normalized.customerName} · ${fin.currency} ${fin.totalAmount} · ${fin.displayStatus}`,
+      summaryText,
       normalized,
-      { invoices: updated, bookings: nextBookingsAfterInv }
+      { invoices: updated, bookings: nextBookingsAfterInv },
+      { action: activityAction, recordId: normalized.id }
     );
   };
 
@@ -1241,7 +1388,8 @@ export default function App() {
       target?.invoiceNo || id,
       `Deleted invoice ${target?.invoiceNo || id} (${target?.customerName || ''})`,
       target || { id },
-      { invoices: updated }
+      { invoices: updated },
+      { recordId: id }
     );
   };
 
@@ -1249,7 +1397,7 @@ export default function App() {
     const randomNum = Math.floor(100000 + Math.random() * 900000);
     const isUsd = isUsdOnlyInvoice(invoice);
     const fin = computeCustomerInvoiceFinance(invoice);
-    const duplicated: FreightInvoice = {
+    const duplicated: FreightInvoice = stampAuditFields({
       ...invoice,
       id: `inv-${Date.now()}`,
       invoiceNo: `YTL-FI-${randomNum}`,
@@ -1263,7 +1411,7 @@ export default function App() {
       paymentHistory: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-    };
+    });
     const updated = [duplicated, ...invoices];
     setInvoices(updated);
     saveInvoices(updated);
@@ -1274,7 +1422,8 @@ export default function App() {
       duplicated.invoiceNo,
       `Duplicated invoice from ${invoice.invoiceNo} for ${duplicated.customerName}`,
       duplicated,
-      { invoices: updated }
+      { invoices: updated },
+      { action: 'DUPLICATE', recordId: duplicated.id }
     );
   };
 
@@ -1304,12 +1453,15 @@ export default function App() {
               updatedAt: new Date().toISOString(),
             };
         const fin = computeCustomerInvoiceFinance(draft);
-        changedInvoice = {
-          ...draft,
-          status: fin.invoiceStatus,
-          outstandingBalanceJpy: fin.isUsdInvoice ? 0 : fin.outstandingJpy,
-          outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : draft.outstandingBalanceUsd,
-        };
+        changedInvoice = stampAuditFields(
+          {
+            ...draft,
+            status: fin.invoiceStatus,
+            outstandingBalanceJpy: fin.isUsdInvoice ? 0 : fin.outstandingJpy,
+            outstandingBalanceUsd: fin.isUsdInvoice ? fin.outstandingUsd : draft.outstandingBalanceUsd,
+          },
+          inv
+        );
         return changedInvoice;
       }
       return inv;
@@ -1325,7 +1477,8 @@ export default function App() {
         savedInv.invoiceNo,
         `Marked invoice ${savedInv.invoiceNo} as ${savedInv.status}`,
         savedInv,
-        { invoices: updated }
+        { invoices: updated },
+        { action: 'STATUS', recordId: savedInv.id }
       );
     }
   };
@@ -1361,20 +1514,23 @@ export default function App() {
 
   // --- Customer CRUD (Module 1) ---
   const handleSaveCustomer = (customer: Customer) => {
-    const exists = customers.some((c) => c.id === customer.id);
+    const existing = customers.find((c) => c.id === customer.id);
+    const exists = Boolean(existing);
+    const stampedCustomer = stampAuditFields(customer, existing);
     const updated = exists
-      ? customers.map((c) => (c.id === customer.id ? customer : c))
-      : [customer, ...customers];
+      ? customers.map((c) => (c.id === stampedCustomer.id ? stampedCustomer : c))
+      : [stampedCustomer, ...customers];
     setCustomers(updated);
     saveCustomers(updated);
-    saveCustomerToCloud(customer).catch(console.error);
+    saveCustomerToCloud(stampedCustomer).catch(console.error);
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
       'Customers',
-      customer.name,
-      `${customer.name} · ${customer.tel || customer.email || ''}`,
-      customer,
-      { customers: updated }
+      stampedCustomer.name,
+      `${stampedCustomer.name} · ${stampedCustomer.tel || stampedCustomer.email || ''}`,
+      stampedCustomer,
+      { customers: updated },
+      { recordId: stampedCustomer.id }
     );
   };
 
@@ -1390,7 +1546,8 @@ export default function App() {
       target?.name || id,
       `Deleted customer ${target?.name || id}`,
       target || { id },
-      { customers: updated }
+      { customers: updated },
+      { recordId: id }
     );
   };
 
@@ -1465,20 +1622,23 @@ export default function App() {
 
   // --- Dedicated KYC Record Handlers ---
   const handleSaveKycRecord = async (record: KycRecord) => {
-    const exists = kycRecords.some((r) => r.id === record.id);
+    const existing = kycRecords.find((r) => r.id === record.id);
+    const exists = Boolean(existing);
+    const stampedRecord = stampAuditFields(record, existing);
     const updated = exists
-      ? kycRecords.map((r) => (r.id === record.id ? record : r))
-      : [record, ...kycRecords];
+      ? kycRecords.map((r) => (r.id === stampedRecord.id ? stampedRecord : r))
+      : [stampedRecord, ...kycRecords];
     setKycRecords(updated);
     saveKycRecords(updated);
-    await saveKycRecordToCloud(record);
+    await saveKycRecordToCloud(stampedRecord);
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
       'KYC Records',
-      record.kycNumber || record.id,
-      `${record.customerCompany} · Status: ${record.status}`,
-      record,
-      { kycRecords: updated }
+      stampedRecord.kycNumber || stampedRecord.id,
+      `${stampedRecord.customerCompany} · Status: ${stampedRecord.status}`,
+      stampedRecord,
+      { kycRecords: updated },
+      { recordId: stampedRecord.id }
     );
   };
 
@@ -1494,45 +1654,52 @@ export default function App() {
       target?.kycNumber || recordId,
       `Deleted KYC ${target?.kycNumber || recordId}`,
       target || { id: recordId },
-      { kycRecords: updated }
+      { kycRecords: updated },
+      { recordId }
     );
   };
 
   // --- Custom & SI Handlers ---
   const handleSaveCustomSiRecord = (record: CustomSiRecord) => {
-    const exists = customSiRecords.some((r) => r.id === record.id);
+    const existing = customSiRecords.find((r) => r.id === record.id);
+    const exists = Boolean(existing);
+    const stampedRecord = stampAuditFields(record, existing);
     const updated = exists
-      ? customSiRecords.map((r) => (r.id === record.id ? record : r))
-      : [record, ...customSiRecords];
+      ? customSiRecords.map((r) => (r.id === stampedRecord.id ? stampedRecord : r))
+      : [stampedRecord, ...customSiRecords];
     setCustomSiRecords(updated);
     saveCustomSiRecords(updated);
-    saveCustomSiRecordToCloud(record).catch(console.error);
+    saveCustomSiRecordToCloud(stampedRecord).catch(console.error);
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
       'Custom & SI',
-      record.bookingNumber,
-      `Docs: ${record.docReceivedStatus} · Custom: ${record.customStatus} · BL: ${record.blStatus}`,
-      record,
-      { customSiRecords: updated }
+      stampedRecord.bookingNumber,
+      `Docs: ${stampedRecord.docReceivedStatus} · Custom: ${stampedRecord.customStatus} · BL: ${stampedRecord.blStatus}`,
+      stampedRecord,
+      { customSiRecords: updated },
+      { recordId: stampedRecord.id }
     );
   };
 
   // --- Drayage CRUD Handlers ---
   const handleSaveDrayage = (record: DrayageRecord) => {
-    const exists = drayages.some((d) => d.id === record.id);
+    const existing = drayages.find((d) => d.id === record.id);
+    const exists = Boolean(existing);
+    const stampedRecord = stampAuditFields(record, existing);
     const updated = exists
-      ? drayages.map((d) => (d.id === record.id ? record : d))
-      : [record, ...drayages];
+      ? drayages.map((d) => (d.id === stampedRecord.id ? stampedRecord : d))
+      : [stampedRecord, ...drayages];
     setDrayages(updated);
     saveDrayages(updated);
-    saveDrayageToCloud(record).catch(console.error);
+    saveDrayageToCloud(stampedRecord).catch(console.error);
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
       'Drayage',
-      record.drayageNo,
-      `${record.customerCompany} · ${record.bookingNo} · ${record.status}`,
-      record,
-      { drayages: updated }
+      stampedRecord.drayageNo,
+      `${stampedRecord.customerCompany} · ${stampedRecord.bookingNo} · ${stampedRecord.status}`,
+      stampedRecord,
+      { drayages: updated },
+      { recordId: stampedRecord.id }
     );
   };
 
@@ -1548,26 +1715,30 @@ export default function App() {
       target?.drayageNo || id,
       `Deleted drayage ${target?.drayageNo || id}`,
       target || { id },
-      { drayages: updated }
+      { drayages: updated },
+      { recordId: id }
     );
   };
 
   // --- Salary CRUD Handlers ---
   const handleSaveSalary = (record: SalaryRecord) => {
-    const exists = salaries.some((s) => s.id === record.id);
+    const existing = salaries.find((s) => s.id === record.id);
+    const exists = Boolean(existing);
+    const stampedRecord = stampAuditFields(record, existing);
     const updated = exists
-      ? salaries.map((s) => (s.id === record.id ? record : s))
-      : [record, ...salaries];
+      ? salaries.map((s) => (s.id === stampedRecord.id ? stampedRecord : s))
+      : [stampedRecord, ...salaries];
     setSalaries(updated);
     saveSalaries(updated);
-    saveSalaryToCloud(record).catch(console.error);
+    saveSalaryToCloud(stampedRecord).catch(console.error);
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
       'Salary Payroll',
-      `${record.employeeCode} (${record.salaryMonth})`,
-      `${record.employeeName} · Net ¥${(record.netSalaryJpy || 0).toLocaleString()} · ${record.status}`,
-      record,
-      { salaries: updated }
+      `${stampedRecord.employeeCode} (${stampedRecord.salaryMonth})`,
+      `${stampedRecord.employeeName} · Net ¥${(stampedRecord.netSalaryJpy || 0).toLocaleString()} · ${stampedRecord.status}`,
+      stampedRecord,
+      { salaries: updated },
+      { recordId: stampedRecord.id }
     );
   };
 
@@ -1583,7 +1754,8 @@ export default function App() {
       target ? `${target.employeeCode} (${target.salaryMonth})` : id,
       `Deleted salary record ${target?.employeeName || id}`,
       target || { id },
-      { salaries: updated }
+      { salaries: updated },
+      { recordId: id }
     );
   };
 
@@ -1654,7 +1826,7 @@ export default function App() {
   const yokohamaCustomAlerts = getYokohamaCustomUrgentAlerts(bookings, customSiRecords);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans overflow-x-clip">
       {/* Top Header */}
       <Header
         activeTab={activeTab}
@@ -1682,23 +1854,23 @@ export default function App() {
 
       {/* Download / Save Toast Notification */}
       {downloadSuccessMessage && (
-        <div className="fixed top-20 right-6 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-xl flex items-center gap-2 text-xs font-bold">
-          <Check className="w-4 h-4 text-white" />
-          <span>{downloadSuccessMessage}</span>
+        <div className="fixed top-16 sm:top-20 right-3 left-3 sm:left-auto sm:right-6 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 text-xs font-bold">
+          <Check className="w-4 h-4 text-white shrink-0" />
+          <span className="truncate">{downloadSuccessMessage}</span>
         </div>
       )}
 
       {/* Cloud Database Save Error Alert */}
       {cloudSaveError && (
-        <div className="fixed bottom-6 right-6 z-50 max-w-md bg-rose-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 text-xs font-semibold border border-rose-500">
-          <div className="flex items-center gap-2">
+        <div className="fixed bottom-20 lg:bottom-6 right-3 left-3 sm:left-auto sm:right-6 z-50 max-w-md bg-rose-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 text-xs font-semibold border border-rose-500">
+          <div className="flex items-center gap-2 min-w-0">
             <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
             <span>{cloudSaveError}</span>
           </div>
           <button
             type="button"
             onClick={() => setCloudSaveError(null)}
-            className="text-rose-200 hover:text-white font-bold px-1.5"
+            className="text-rose-200 hover:text-white font-bold px-2 py-1 shrink-0"
             aria-label="Dismiss error"
           >
             ✕
@@ -1707,7 +1879,7 @@ export default function App() {
       )}
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-24 lg:pb-8">
 
         {/* Global 1-Day-Before-CY-Cut Alert for Custom By: Yokohama Trading */}
         {yokohamaCustomAlerts.length > 0 &&
@@ -1751,12 +1923,12 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 w-full sm:w-auto">
                   {canAccessTab(session.currentUser, 'customSi') && activeTab !== 'customSi' && (
                     <button
                       type="button"
                       onClick={() => setActiveTab('customSi')}
-                      className="px-3 py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg whitespace-nowrap shrink-0"
+                      className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white rounded-lg whitespace-nowrap shrink-0 text-center"
                     >
                       Open Custom &amp; SI
                     </button>
@@ -1765,7 +1937,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setActiveTab('bookings')}
-                      className="px-3 py-1.5 text-xs font-bold bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 rounded-lg whitespace-nowrap shrink-0"
+                      className="flex-1 sm:flex-none min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-bold bg-white hover:bg-rose-100 text-rose-800 border border-rose-300 rounded-lg whitespace-nowrap shrink-0 text-center"
                     >
                       View Bookings
                     </button>
@@ -1780,26 +1952,26 @@ export default function App() {
           <div className="space-y-4 sm:space-y-6">
             {/* Simple View vs Full Office View Switcher (Only when P&L view right is granted) */}
             {effectivePerms.viewProfitLoss && (
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-xl px-3.5 sm:px-4 py-2.5">
                 <span className="text-xs font-semibold text-slate-600">
                   Choose Display Mode:
                 </span>
-                <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                <div className="grid grid-cols-2 sm:flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() => handleSetDashboardViewMode('easy')}
-                    className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[38px] sm:min-h-0 px-3 sm:px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 text-center ${
                       dashboardViewMode === 'easy'
                         ? 'bg-sky-700 text-white shadow-xs'
                         : 'text-slate-700 hover:text-slate-900'
                     }`}
                   >
-                    Easy Owner View (Simple)
+                    Easy Owner View
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSetDashboardViewMode('full')}
-                    className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[38px] sm:min-h-0 px-3 sm:px-3.5 py-1.5 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 text-center ${
                       dashboardViewMode === 'full'
                         ? 'bg-slate-900 text-white shadow-xs'
                         : 'text-slate-700 hover:text-slate-900'
@@ -1866,7 +2038,7 @@ export default function App() {
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
                 {canAccessTab(session.currentUser, 'bookings') && (
                   <button
                     type="button"
@@ -1874,9 +2046,9 @@ export default function App() {
                       setEditingBooking(null);
                       setIsBookingModalOpen(true);
                     }}
-                    className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                    className="min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-4 h-4 shrink-0" />
                     <span>New Booking</span>
                   </button>
                 )}
@@ -1885,9 +2057,9 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('quotations')}
-                    className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                    className="min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <FileText className="w-4 h-4" />
+                    <FileText className="w-4 h-4 shrink-0" />
                     <span>Quotations</span>
                   </button>
                 )}
@@ -1896,9 +2068,9 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('invoices')}
-                    className="px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                    className="min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Receipt className="w-4 h-4" />
+                    <Receipt className="w-4 h-4 shrink-0" />
                     <span>{effectivePerms.viewProfitLoss ? 'Invoices & P/L' : 'Invoices'}</span>
                   </button>
                 )}
@@ -1907,9 +2079,9 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveTab('customerPayments')}
-                    className="px-3 sm:px-3.5 py-2 text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
+                    className="min-h-[44px] sm:min-h-0 px-3 sm:px-3.5 py-2 text-xs font-bold text-slate-900 bg-white hover:bg-slate-100 rounded-lg shadow-sm flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Wallet className="w-4 h-4 text-sky-700" />
+                    <Wallet className="w-4 h-4 text-sky-700 shrink-0" />
                     <span>Customer Pay</span>
                   </button>
                 )}
@@ -1983,19 +2155,19 @@ export default function App() {
                       .map((b) => (
                       <div
                         key={b.id}
-                        className="py-3 flex items-center justify-between hover:bg-slate-50/70 px-2 rounded-lg transition-colors"
+                        className="py-3 flex items-center justify-between gap-2 hover:bg-slate-50/70 px-1.5 sm:px-2 rounded-lg transition-colors"
                       >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-sky-900 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-mono font-bold text-sky-900 text-xs shrink-0">
                               {b.bookingNumber}
                             </span>
-                            <span className="text-[11px] text-slate-500">·</span>
-                            <span className="font-semibold text-xs text-slate-900">
+                            <span className="text-[11px] text-slate-500 shrink-0">·</span>
+                            <span className="font-semibold text-xs text-slate-900 truncate">
                               {b.customerCompany}
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
+                          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
                             {b.shippingCompany} · {b.pol || 'Japan'} →{' '}
                             <span className="font-semibold text-slate-700">{b.pod}</span>
                           </div>
@@ -2006,7 +2178,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => handleOpenKycModal(b)}
-                            className="px-2 py-1 text-[11px] font-bold text-emerald-950 bg-emerald-300 hover:bg-emerald-200 rounded flex items-center gap-1 shadow-xs"
+                            className="min-h-[36px] sm:min-h-0 px-2.5 sm:px-2 py-1 text-[11px] font-bold text-emerald-950 bg-emerald-300 hover:bg-emerald-200 rounded-md flex items-center gap-1 shadow-xs"
                             title="Print KYC Record"
                           >
                             <FileCheck2 className="w-3 h-3 text-emerald-900" />
@@ -2018,7 +2190,7 @@ export default function App() {
                             type="button"
                             onClick={() => handleDirectDownloadBooking(b)}
                             disabled={downloadingId === b.id}
-                            className="px-2 py-1 text-[11px] font-bold text-white bg-sky-700 hover:bg-sky-800 rounded flex items-center gap-1 shadow-xs transition-colors disabled:opacity-50"
+                            className="min-h-[36px] sm:min-h-0 px-2.5 sm:px-2 py-1 text-[11px] font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-md flex items-center gap-1 shadow-xs transition-colors disabled:opacity-50"
                             title={t.downloadPdf}
                           >
                             {downloadingId === b.id ? (
@@ -2051,7 +2223,7 @@ export default function App() {
 
               {/* Recent Invoices Box */}
               {canAccessTab(session.currentUser, 'invoices') && (
-              <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-xs flex flex-col justify-between">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                     <div className="flex items-center gap-2">
@@ -2071,25 +2243,25 @@ export default function App() {
                     {invoices.slice(0, 4).map((inv) => (
                       <div
                         key={inv.id}
-                        className="py-3 flex items-center justify-between hover:bg-slate-50/70 px-2 rounded-lg transition-colors"
+                        className="py-3 flex items-center justify-between gap-2 hover:bg-slate-50/70 px-1.5 sm:px-2 rounded-lg transition-colors"
                       >
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-bold text-sky-900 text-xs">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-mono font-bold text-sky-900 text-xs shrink-0">
                               {inv.invoiceNo}
                             </span>
-                            <span className="text-[11px] text-slate-500">·</span>
-                            <span className="font-semibold text-xs text-slate-900">
+                            <span className="text-[11px] text-slate-500 shrink-0">·</span>
+                            <span className="font-semibold text-xs text-slate-900 truncate">
                               {inv.customerName}
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
+                          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
                             {inv.portFrom} → {inv.portTo} · Due: {inv.paymentDueDate}
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <div className="text-right mr-1">
+                          <div className="text-right mr-0.5 sm:mr-1">
                             <div className="font-mono font-bold text-xs text-slate-900 tabular-nums">
                               {(() => {
                                 const fin = computeCustomerInvoiceFinance(inv);
@@ -2109,7 +2281,7 @@ export default function App() {
                             type="button"
                             onClick={() => handleDirectDownloadInvoice(inv)}
                             disabled={downloadingId === inv.id}
-                            className="px-2 py-1 text-[11px] font-bold text-white bg-sky-700 hover:bg-sky-800 rounded flex items-center gap-1 shadow-xs transition-colors disabled:opacity-50"
+                            className="min-h-[36px] sm:min-h-0 px-2.5 sm:px-2 py-1 text-[11px] font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-md flex items-center gap-1 shadow-xs transition-colors disabled:opacity-50"
                             title={t.downloadPdf}
                           >
                             {downloadingId === inv.id ? (
@@ -2186,7 +2358,7 @@ export default function App() {
                   setEditingBooking(null);
                   setIsBookingModalOpen(true);
                 }}
-                className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-xs shrink-0"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 shadow-xs shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Booking Order</span>
@@ -2276,7 +2448,7 @@ export default function App() {
         {/* VIEW: INVOICES TAB (With Integrated Selling, Multi-Currency Actual Costing & P/L) */}
         {activeTab === 'invoices' && canAccessTab(session.currentUser, 'invoices') && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold text-slate-900">{t.invoiceTitle}</h2>
                 <p className="text-xs text-slate-500 mt-0.5">{t.invoiceDesc}</p>
@@ -2289,7 +2461,7 @@ export default function App() {
                   setPrefillBookingForInvoice(null);
                   setIsInvoiceModalOpen(true);
                 }}
-                className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 shadow-xs"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 shadow-xs shrink-0"
               >
                 <Plus className="w-4 h-4" />
                 {t.addNewInvoice}
@@ -2354,6 +2526,7 @@ export default function App() {
             currentUser={session.currentUser}
             language={language}
             canExportExcel={effectivePerms.canExportExcel}
+            activityLogs={activityLogs}
             onAddUser={handleAddUser}
             onUpdateUser={handleUpdateUser}
             onDeleteUser={handleDeleteUser}

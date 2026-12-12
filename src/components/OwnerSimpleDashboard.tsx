@@ -385,17 +385,17 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
           <p className="text-sm text-slate-600 max-w-2xl">{text.pageSubtitle}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full lg:w-auto shrink-0">
           {/* Plain Language Toggle: Simple English vs Hinglish/Hindi */}
           <div
-            className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200"
+            className="grid grid-cols-2 sm:flex items-center gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200 w-full sm:w-auto"
             role="group"
             aria-label="Reading Language"
           >
             <button
               type="button"
               onClick={() => handleChangeLang('en')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 text-center ${
                 ownerLang === 'en'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -406,7 +406,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
             <button
               type="button"
               onClick={() => handleChangeLang('hi')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 text-center ${
                 ownerLang === 'hi'
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -419,7 +419,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
           <button
             type="button"
             onClick={onOpenTeamReport}
-            className="px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             <Download className="w-4 h-4" />
             <span>{text.downloadPdf}</span>
@@ -674,12 +674,12 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
 
       {/* 3. DETAIL TABS FOR EASY BROWSING */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="p-3 sm:p-4 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="p-3 sm:p-4 border-b border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0 sm:flex-wrap scrollbar-none">
             <button
               type="button"
               onClick={() => setSubTab('action_today')}
-              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+              className={`min-h-[42px] sm:min-h-0 px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                 subTab === 'action_today'
                   ? 'bg-rose-600 text-white'
                   : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
@@ -694,7 +694,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
             <button
               type="button"
               onClick={() => setSubTab('received_log')}
-              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+              className={`min-h-[42px] sm:min-h-0 px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                 subTab === 'received_log'
                   ? 'bg-emerald-700 text-white'
                   : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
@@ -709,7 +709,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
             <button
               type="button"
               onClick={() => setSubTab('shipment_pl')}
-              className={`px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
+              className={`min-h-[42px] sm:min-h-0 px-3.5 py-2 text-xs font-bold rounded-lg transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                 subTab === 'shipment_pl'
                   ? 'bg-sky-700 text-white'
                   : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
@@ -725,7 +725,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
           <button
             type="button"
             onClick={onOpenTeamReport}
-            className="text-xs font-bold text-sky-700 hover:text-sky-900 flex items-center gap-1 whitespace-nowrap shrink-0"
+            className="text-xs font-bold text-sky-700 hover:text-sky-900 flex items-center gap-1 whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <span>{text.downloadPdf}</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -787,11 +787,11 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                         <button
                           type="button"
                           onClick={() => openQuickCollect(invoice)}
-                          className="px-3.5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                          className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
                         >
                           <PlusCircle className="w-4 h-4" />
                           <span>{text.collectBtn}</span>
@@ -799,7 +799,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => onViewInvoice(invoice)}
-                          className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center gap-1 whitespace-nowrap shrink-0"
+                          className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>{text.viewBillBtn}</span>
@@ -864,7 +864,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => onViewInvoice(invoice)}
-                      className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center gap-1 whitespace-nowrap shrink-0"
+                      className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>{text.viewBillBtn}</span>
@@ -887,11 +887,11 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder={text.searchPlaceholder}
-                  className="w-full pl-9 pr-4 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
+                  className="w-full pl-9 pr-4 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-600"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0 sm:flex-wrap scrollbar-none">
                 {[
                   { id: 'ALL', label: text.all },
                   { id: 'PROFIT', label: text.onlyProfit },
@@ -902,7 +902,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                     key={opt.id}
                     type="button"
                     onClick={() => setPlFilter(opt.id as PlListFilter)}
-                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                    className={`min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
                       plFilter === opt.id
                         ? 'bg-slate-900 text-white'
                         : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -949,11 +949,11 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                     </div>
 
                     {/* Clear 3-number Profit Equation per Shipment */}
-                    <div className="flex flex-wrap items-center gap-4 sm:gap-6 shrink-0">
-                      <div className="grid grid-cols-3 gap-4 sm:gap-6 text-right">
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-6 shrink-0">
+                      <div className="grid grid-cols-3 gap-2 sm:gap-6 text-left sm:text-right bg-slate-50 sm:bg-transparent p-2.5 sm:p-0 rounded-lg border sm:border-0 border-slate-200">
                         <div>
                           <div className="text-[11px] text-slate-500">{text.customerBill}</div>
-                          <div className="text-sm font-mono font-bold text-slate-900 tabular-nums">
+                          <div className="text-xs sm:text-sm font-mono font-bold text-slate-900 tabular-nums">
                             {formatInvoiceAmount(pl.sellingAmount, pl.currency)}
                           </div>
                         </div>
@@ -961,11 +961,11 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                         <div>
                           <div className="text-[11px] text-slate-500">{text.shippingCost}</div>
                           {pl.hasCostEntered ? (
-                            <div className="text-sm font-mono font-bold text-amber-800 tabular-nums">
+                            <div className="text-xs sm:text-sm font-mono font-bold text-amber-800 tabular-nums">
                               {formatInvoiceAmount(pl.actualCostAmount, pl.currency)}
                             </div>
                           ) : (
-                            <div className="text-xs font-bold text-amber-700">
+                            <div className="text-[11px] sm:text-xs font-bold text-amber-700">
                               {text.costPendingLabel}
                             </div>
                           )}
@@ -977,7 +977,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                           </div>
                           {pl.hasCostEntered ? (
                             <div
-                              className={`text-sm font-mono font-extrabold tabular-nums ${
+                              className={`text-xs sm:text-sm font-mono font-extrabold tabular-nums ${
                                 pl.isLoss ? 'text-rose-700' : 'text-emerald-700'
                               }`}
                             >
@@ -990,12 +990,12 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="grid grid-cols-2 sm:flex items-center gap-2">
                         {canEditCosting && (
                           <button
                             type="button"
                             onClick={() => onEditCosting(invoice)}
-                            className="px-3 py-2 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg whitespace-nowrap shrink-0"
+                            className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-bold text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg whitespace-nowrap shrink-0 text-center"
                           >
                             {pl.hasCostEntered ? 'Edit Cost' : text.fixCostBtn}
                           </button>
@@ -1003,7 +1003,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => onViewInvoice(invoice)}
-                          className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg whitespace-nowrap shrink-0"
+                          className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg whitespace-nowrap shrink-0 text-center"
                         >
                           {text.viewBillBtn}
                         </button>
@@ -1018,12 +1018,12 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
       </div>
 
       {/* 4. QUICK SHORTCUTS BAR */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2">
           <button
             type="button"
             onClick={onCreateBooking}
-            className="px-3.5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Ship className="w-4 h-4" />
             <span>{text.newBooking}</span>
@@ -1032,18 +1032,18 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
           <button
             type="button"
             onClick={onCreateInvoice}
-            className="px-3.5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>{text.newInvoice}</span>
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-1 sm:flex items-center gap-2">
           <button
             type="button"
             onClick={() => onNavigateTab('invoices')}
-            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Receipt className="w-3.5 h-3.5" />
             <span>{text.allInvoices}</span>
@@ -1051,7 +1051,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
           <button
             type="button"
             onClick={() => onNavigateTab('customerPayments')}
-            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Wallet className="w-3.5 h-3.5" />
             <span>{text.customerPayPage}</span>
@@ -1062,16 +1062,16 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
       {/* QUICK RECORD PAYMENT MODAL INSIDE OWNER VIEW */}
       {collectingInvoice && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setCollectingInvoice(null);
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden max-h-[90dvh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
               <div>
                 <h3 className="font-bold text-sm">{text.collectBtn}</h3>
                 <p className="text-xs text-slate-300">
@@ -1081,14 +1081,14 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => setCollectingInvoice(null)}
-                className="p-1 text-slate-400 hover:text-white rounded"
+                className="p-2 text-slate-400 hover:text-white rounded-lg"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveQuickCollect} className="p-5 space-y-4 text-sm">
+            <form onSubmit={handleSaveQuickCollect} className="p-4 sm:p-5 space-y-4 text-sm overflow-y-auto flex-1">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Amount Received ({isUsdOnlyInvoice(collectingInvoice) ? 'USD' : 'JPY'})
@@ -1109,14 +1109,14 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">Date</label>
                   <input
                     type="date"
                     value={collectDate}
                     onChange={(e) => setCollectDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
                 <div>
@@ -1125,22 +1125,22 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                     type="text"
                     value={collectMethod}
                     onChange={(e) => setCollectMethod(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-300 rounded-lg"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <div className="flex flex-col-reverse sm:flex-row justify-end gap-2 pt-2 border-t border-slate-200">
                 <button
                   type="button"
                   onClick={() => setCollectingInvoice(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg"
+                  className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2 text-xs font-bold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg"
                 >
                   Save Payment
                 </button>

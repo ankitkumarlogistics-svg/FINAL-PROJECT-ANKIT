@@ -45,6 +45,11 @@ export interface Customer {
   salesPerson: string;
   remark1: string;
   remark2: string;
+  createdByName?: string;
+  createdByUserId?: string;
+  updatedByName?: string;
+  updatedByUserId?: string;
+  updatedByRole?: UserRole | 'SYSTEM';
   createdAt: string;
   updatedAt: string;
 }
@@ -124,6 +129,11 @@ export interface KycRecord {
   status: KycStatus;
   documentDate: string;
   remarks: string;
+  createdByName?: string;
+  createdByUserId?: string;
+  updatedByName?: string;
+  updatedByUserId?: string;
+  updatedByRole?: UserRole | 'SYSTEM';
   createdAt: string;
   updatedAt: string;
 }
@@ -191,6 +201,11 @@ export interface BookingConfirmation {
   alsoNotifyTaxId?: string;
   remarks: string;
   note?: string;
+  createdByName?: string;
+  createdByUserId?: string;
+  updatedByName?: string;
+  updatedByUserId?: string;
+  updatedByRole?: UserRole | 'SYSTEM';
   createdAt: string;
   updatedAt: string;
 }
@@ -351,6 +366,11 @@ export interface FreightInvoice {
   profitMarginPct?: number;
   linkedShippingPaymentId?: string;
   actualCostUpdatedAt?: string;
+  createdByName?: string;
+  createdByUserId?: string;
+  updatedByName?: string;
+  updatedByUserId?: string;
+  updatedByRole?: UserRole | 'SYSTEM';
   createdAt: string;
   updatedAt: string;
 }
@@ -431,6 +451,11 @@ export interface Quotation {
   remarks: string;
   termsAndConditions?: string;
   termsList?: string[];
+  createdByName?: string;
+  createdByUserId?: string;
+  updatedByName?: string;
+  updatedByUserId?: string;
+  updatedByRole?: UserRole | 'SYSTEM';
   createdAt: string;
   updatedAt: string;
 }
@@ -518,6 +543,11 @@ export interface CustomSiRecord {
   blStatus: string;
   googleDriveLink: string;
   remarks?: string;
+  createdByName?: string;
+  createdByUserId?: string;
+  updatedByName?: string;
+  updatedByUserId?: string;
+  updatedByRole?: UserRole | 'SYSTEM';
   createdAt: string;
   updatedAt: string;
 }
@@ -544,6 +574,11 @@ export interface DrayageRecord {
   status: DrayageStatus;
   driverContact?: string;
   remarks?: string;
+  createdByName?: string;
+  createdByUserId?: string;
+  updatedByName?: string;
+  updatedByUserId?: string;
+  updatedByRole?: UserRole | 'SYSTEM';
   createdAt: string;
   updatedAt: string;
 }
@@ -566,6 +601,11 @@ export interface SalaryRecord {
   paymentDate: string;
   status: SalaryStatus;
   remarks?: string;
+  createdByName?: string;
+  createdByUserId?: string;
+  updatedByName?: string;
+  updatedByUserId?: string;
+  updatedByRole?: UserRole | 'SYSTEM';
   createdAt: string;
   updatedAt: string;
 }
@@ -609,6 +649,22 @@ export interface AuthSession {
   isAuthenticated: boolean;
   loginTimestamp?: number;
   expiresAt?: number;
+}
+
+export type AuditActionType = 'CREATE' | 'UPDATE' | 'DELETE' | 'PAYMENT' | 'STATUS' | 'DUPLICATE';
+
+export interface ActivityLogEntry {
+  id: string;
+  timestamp: string;
+  action: AuditActionType;
+  module: string;
+  recordId?: string;
+  recordRef: string;
+  userId: string;
+  userName: string;
+  userRole: UserRole | 'SYSTEM';
+  summary: string;
+  details?: string;
 }
 
 export type ActiveTab =

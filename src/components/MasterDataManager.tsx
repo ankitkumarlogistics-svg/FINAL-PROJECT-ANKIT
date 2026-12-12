@@ -273,12 +273,12 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto shrink-0">
           {canExportExcel && (
             <button
               type="button"
               onClick={handleExportExcelCatalog}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-900 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
               title="Export full catalog to Excel"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
@@ -290,7 +290,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
             type="button"
             onClick={handleDownloadPdfCatalog}
             disabled={isExportingPdf}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-sky-800 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
             title="Download complete Master Catalog as PDF"
           >
             {isExportingPdf ? (
@@ -305,7 +305,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
             type="button"
             onClick={handleSaveAllToCloud}
             disabled={isSavingToCloud}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
+            className="col-span-2 sm:col-span-1 min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
             title="Save and synchronize all master data to Cloud Firestore"
           >
             {isSavingToCloud ? (
@@ -429,17 +429,17 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
         </div>
 
         {/* Add Entry Input */}
-        <form onSubmit={handleAddItem} className="flex items-center gap-2">
+        <form onSubmit={handleAddItem} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           <input
             type="text"
             value={newItemValue}
             onChange={(e) => setNewItemValue(e.target.value)}
             placeholder={currentCategoryDef.placeholder}
-            className="flex-1 px-3.5 py-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold"
+            className="flex-1 px-3.5 py-2.5 text-base sm:text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500 font-semibold"
           />
           <button
             type="submit"
-            className="flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs transition-colors shrink-0"
+            className="min-h-[44px] sm:min-h-0 flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs transition-colors shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Add Entry</span>
@@ -468,7 +468,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={`Filter ${currentCategoryDef.title.toLowerCase()}...`}
-            className="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
+            className="w-full pl-9 pr-3 py-2.5 sm:py-2 text-base sm:text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
         </div>
 
@@ -493,22 +493,22 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
                         autoFocus
                         value={editValue}
                         onChange={(e) => setEditValue(e.target.value)}
-                        className="flex-1 px-2 py-1 text-xs bg-white border border-sky-500 rounded focus:outline-none font-semibold text-slate-900"
+                        className="flex-1 px-2.5 py-1.5 sm:py-1 text-base sm:text-xs bg-white border border-sky-500 rounded focus:outline-none font-semibold text-slate-900"
                       />
                       <button
                         type="submit"
-                        className="p-1 text-emerald-600 hover:bg-emerald-100 rounded"
+                        className="p-2 sm:p-1 text-emerald-600 hover:bg-emerald-100 rounded"
                         title="Save edit"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingItem(null)}
-                        className="p-1 text-slate-400 hover:bg-slate-200 rounded"
+                        className="p-2 sm:p-1 text-slate-400 hover:bg-slate-200 rounded"
                         title="Cancel edit"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                       </button>
                     </form>
                   ) : (
@@ -519,19 +519,19 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
                         <button
                           type="button"
                           onClick={() => handleStartEdit(item)}
-                          className="p-1 text-slate-400 hover:text-sky-700 hover:bg-sky-50 rounded transition-colors"
+                          className="p-2 sm:p-1 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded transition-colors"
                           title="Edit / Rename entry"
                         >
-                          <Edit2 className="w-3.5 h-3.5" />
+                          <Edit2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                         {/* Delete Button */}
                         <button
                           type="button"
                           onClick={() => setDeleteConfirmItem({ category: activeCategory, value: item })}
-                          className="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
+                          className="p-2 sm:p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded transition-colors"
                           title="Delete entry"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
                         </button>
                       </div>
                     </>
@@ -546,13 +546,13 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
       {/* Delete Confirmation Modal */}
       {deleteConfirmItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/60 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setDeleteConfirmItem(null);
           }}
         >
           <div
-            className="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 space-y-4 border border-slate-200"
+            className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-sm w-full p-5 sm:p-6 space-y-4 border border-slate-200"
             onClick={(e) => e.stopPropagation()}
           >
             <h4 className="text-base font-bold text-slate-900">Delete Master Entry</h4>
@@ -560,18 +560,18 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
               Are you sure you want to delete <strong className="text-slate-900">&quot;{deleteConfirmItem.value}&quot;</strong> from{' '}
               {categories.find((c) => c.id === deleteConfirmItem.category)?.title}?
             </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteConfirmItem(null)}
-                className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDelete}
-                className="px-4 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg"
+                className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 sm:py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg"
               >
                 Delete
               </button>

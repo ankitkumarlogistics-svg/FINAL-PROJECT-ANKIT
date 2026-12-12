@@ -404,18 +404,18 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6 overflow-y-auto"
+        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
         onClick={(e) => {
           if (e.target === e.currentTarget) requestClose();
         }}
       >
         <div
-          className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl my-auto overflow-hidden flex flex-col max-h-[94vh] sm:max-h-[90vh]"
+          className="bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl my-auto overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
           <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 bg-slate-50 shrink-0">
-            <div>
+            <div className="min-w-0 pr-2">
               <h3 className="text-base sm:text-lg font-bold text-slate-900">
                 {initialData ? 'Edit Booking Confirmation' : 'Create New Booking Confirmation'}
               </h3>
@@ -427,7 +427,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
               type="button"
               onClick={requestClose}
               aria-label="Close modal"
-              className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition-colors"
+              className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition-colors shrink-0 min-h-[40px] min-w-[40px] flex items-center justify-center"
             >
               <X className="w-5 h-5" />
             </button>
@@ -470,7 +470,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   value={formData.bookingNumber || ''}
                   onChange={(e) => handleChange('bookingNumber', e.target.value.toUpperCase())}
                   placeholder="e.g. TYO0799646"
-                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-mono font-bold ${
+                  className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-mono font-bold ${
                     validationErrors.bookingNumber
                       ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
                       : 'border-slate-300 focus:ring-sky-500'
@@ -491,7 +491,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   type="date"
                   value={formData.date || ''}
                   onChange={(e) => handleChange('date', e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono tabular-nums"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono tabular-nums"
                 />
               </div>
 
@@ -502,7 +502,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                 <select
                   value={formData.status || 'CONFIRMED'}
                   onChange={(e) => handleChange('status', e.target.value as BookingStatus)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
                 >
                   <option value="DRAFT">DRAFT</option>
                   <option value="CONFIRMED">CONFIRMED</option>
@@ -523,7 +523,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   value={formData.shipmentNo || ''}
                   onChange={(e) => handleChange('shipmentNo', e.target.value.toUpperCase())}
                   placeholder="e.g. SHP-2026-001"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-semibold"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-semibold"
                 />
               </div>
 
@@ -536,7 +536,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   value={formData.blNo || ''}
                   onChange={(e) => handleChange('blNo', e.target.value.toUpperCase())}
                   placeholder="e.g. CMAU0799646"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-semibold"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono font-semibold"
                 />
               </div>
             </div>
@@ -550,7 +550,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                 <select
                   value={formData.customerCompany || ''}
                   onChange={(e) => handleChange('customerCompany', e.target.value)}
-                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                  className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
                     validationErrors.customerCompany
                       ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
                       : 'border-slate-300 focus:ring-sky-500 text-slate-900'
@@ -594,7 +594,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     const val = e.target.value as CustomByOption | '';
                     handleChange('customBy', val || undefined);
                   }}
-                  className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                  className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
                     validationErrors.customBy
                       ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
                       : 'border-slate-300 focus:ring-sky-500 text-slate-900'
@@ -636,7 +636,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     value={formData.shipperCompany || ''}
                     onChange={(e) => handleShipperSelect(e.target.value)}
                     placeholder="Enter or select Shipper"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                   />
                   <datalist id="bkg-shipper-list">
                     {shippers.map((s) => (
@@ -655,7 +655,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     value={formData.consigneeCompany || ''}
                     onChange={(e) => handleConsigneeSelect(e.target.value)}
                     placeholder="Enter or select Consignee"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                   />
                   <datalist id="bkg-consignee-list">
                     {consignees.map((c) => (
@@ -674,7 +674,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleNotifySelect('SAME AS CONSIGNEE')}
-                    className="text-[11px] text-sky-700 hover:underline font-semibold"
+                    className="text-[11px] text-sky-700 hover:underline font-semibold py-1"
                   >
                     Set &quot;SAME AS CONSIGNEE&quot;
                   </button>
@@ -685,7 +685,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   value={formData.notifyParty || ''}
                   onChange={(e) => handleNotifySelect(e.target.value)}
                   placeholder="SAME AS CONSIGNEE or specific Notify Party"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
                 <datalist id="bkg-notify-list">
                   {notifyParties.map((n) => (
@@ -696,8 +696,8 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
 
               {/* Full Party Details Toggle: For Customer Booking Confirmation */}
               <div className="p-3 bg-sky-50/70 border border-sky-200 rounded-xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 cursor-pointer select-none min-h-[32px]">
                     <input
                       type="checkbox"
                       checked={showFullPartyDetails}
@@ -705,7 +705,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                         setShowFullPartyDetails(e.target.checked);
                         handleChange('showFullPartyDetails', e.target.checked);
                       }}
-                      className="w-4 h-4 text-sky-600 rounded border-slate-300"
+                      className="w-4 h-4 text-sky-600 rounded border-slate-300 shrink-0"
                     />
                     <span className="font-bold text-sky-950 text-xs sm:text-sm">
                       Include Full Shipper, Consignee &amp; Notify Details on Customer Confirmation
@@ -730,25 +730,25 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                           value={formData.shipperAddress || ''}
                           onChange={(e) => handleChange('shipperAddress', e.target.value)}
                           placeholder="2833-165 SAKASAI, BANDO-SHI, IBARAKI-KEN, JAPAN"
-                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded font-medium"
+                          className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded font-medium"
                         />
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">Shipper TEL / Tax ID</label>
-                        <div className="grid grid-cols-2 gap-1">
+                        <div className="grid grid-cols-2 gap-1.5">
                           <input
                             type="text"
                             value={formData.shipperTel || ''}
                             onChange={(e) => handleChange('shipperTel', e.target.value)}
                             placeholder="TEL"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
+                            className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded"
                           />
                           <input
                             type="text"
                             value={formData.shipperTaxId || ''}
                             onChange={(e) => handleChange('shipperTaxId', e.target.value)}
                             placeholder="Tax ID"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded font-mono"
+                            className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded font-mono"
                           />
                         </div>
                       </div>
@@ -763,25 +763,25 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                           value={formData.consigneeAddress || ''}
                           onChange={(e) => handleChange('consigneeAddress', e.target.value)}
                           placeholder="Consignee complete street address, city, country..."
-                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded font-medium"
+                          className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded font-medium"
                         />
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">Consignee TEL / Tax ID</label>
-                        <div className="grid grid-cols-2 gap-1">
+                        <div className="grid grid-cols-2 gap-1.5">
                           <input
                             type="text"
                             value={formData.consigneeTel || ''}
                             onChange={(e) => handleChange('consigneeTel', e.target.value)}
                             placeholder="TEL"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
+                            className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded"
                           />
                           <input
                             type="text"
                             value={formData.consigneeTaxId || ''}
                             onChange={(e) => handleChange('consigneeTaxId', e.target.value)}
                             placeholder="Tax ID"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded font-mono"
+                            className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded font-mono"
                           />
                         </div>
                       </div>
@@ -796,25 +796,25 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                           value={formData.notifyAddress || ''}
                           onChange={(e) => handleChange('notifyAddress', e.target.value)}
                           placeholder="SAME AS CONSIGNEE or specific Notify address..."
-                          className="w-full px-2 py-1 text-xs border border-slate-300 rounded font-medium"
+                          className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded font-medium"
                         />
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold text-slate-600 uppercase mb-0.5">Notify TEL / Tax ID</label>
-                        <div className="grid grid-cols-2 gap-1">
+                        <div className="grid grid-cols-2 gap-1.5">
                           <input
                             type="text"
                             value={formData.notifyTel || ''}
                             onChange={(e) => handleChange('notifyTel', e.target.value)}
                             placeholder="TEL"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded"
+                            className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded"
                           />
                           <input
                             type="text"
                             value={formData.notifyTaxId || ''}
                             onChange={(e) => handleChange('notifyTaxId', e.target.value)}
                             placeholder="Tax ID"
-                            className="w-full px-2 py-1 text-xs border border-slate-300 rounded font-mono"
+                            className="w-full px-2.5 py-2 sm:py-1 text-base sm:text-xs border border-slate-300 rounded font-mono"
                           />
                         </div>
                       </div>
@@ -825,13 +825,13 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
 
               {/* SOME TIME ALSO NOTIFY */}
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2 cursor-pointer select-none min-h-[32px]">
                     <input
                       type="checkbox"
                       checked={showAlsoNotify}
                       onChange={(e) => setShowAlsoNotify(e.target.checked)}
-                      className="w-4 h-4 text-sky-600 rounded border-slate-300"
+                      className="w-4 h-4 text-sky-600 rounded border-slate-300 shrink-0"
                     />
                     <span className="font-bold text-slate-800">
                       Include &quot;Also Notify&quot; (Rare / Conditional)
@@ -852,7 +852,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       value={formData.alsoNotifyParty || ''}
                       onChange={(e) => handleChange('alsoNotifyParty', e.target.value)}
                       placeholder="Enter second Also Notify company name, contact, address..."
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                     />
                   </div>
                 )}
@@ -878,7 +878,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   <select
                     value={formData.por || ''}
                     onChange={(e) => handleChange('por', e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
                   >
                     <option value="">-- Select POR (Optional) --</option>
                     {polOptions.map((p) => (
@@ -899,7 +899,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   <select
                     value={formData.pol || ''}
                     onChange={(e) => handleChange('pol', e.target.value)}
-                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                    className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
                       validationErrors.pol
                         ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
                         : 'border-slate-300 focus:ring-sky-500 text-slate-900'
@@ -929,7 +929,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   <select
                     value={formData.pod || ''}
                     onChange={(e) => handleChange('pod', e.target.value)}
-                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                    className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
                       validationErrors.pod
                         ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
                         : 'border-slate-300 focus:ring-sky-500 text-slate-900'
@@ -959,7 +959,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   <select
                     value={formData.fpod || ''}
                     onChange={(e) => handleChange('fpod', e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold bg-white"
                   >
                     <option value="">-- Select FPOD (Optional) --</option>
                     {fpodOptions.map((f) => (
@@ -990,7 +990,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   <select
                     value={formData.shippingCompany || ''}
                     onChange={(e) => handleChange('shippingCompany', e.target.value)}
-                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
+                    className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-semibold bg-white ${
                       validationErrors.shippingCompany
                         ? 'border-rose-500 ring-2 ring-rose-200 text-rose-900 focus:ring-rose-500'
                         : 'border-slate-300 focus:ring-sky-500 text-slate-900'
@@ -1024,7 +1024,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     value={formData.vessel || ''}
                     onChange={(e) => handleChange('vessel', e.target.value)}
                     placeholder="e.g. CMA CGM ELBE"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                   />
                 </div>
 
@@ -1037,7 +1037,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     value={formData.voyage || ''}
                     onChange={(e) => handleChange('voyage', e.target.value)}
                     placeholder="e.g. 0R11MW1MA"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-mono"
                   />
                 </div>
               </div>
@@ -1055,7 +1055,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       handleChange('cyCutOpen', e.target.value);
                       handleChange('cyOpenDate', e.target.value);
                     }}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white font-mono tabular-nums"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white font-mono tabular-nums"
                   />
                 </div>
 
@@ -1067,7 +1067,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     type="date"
                     value={formData.docCyCut || ''}
                     onChange={(e) => handleChange('docCyCut', e.target.value)}
-                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 bg-white font-mono tabular-nums ${
+                    className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 bg-white font-mono tabular-nums ${
                       validationErrors.docCyCut
                         ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
                         : 'border-slate-300 focus:ring-sky-500'
@@ -1088,7 +1088,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     type="date"
                     value={formData.cyCutDate || ''}
                     onChange={(e) => handleChange('cyCutDate', e.target.value)}
-                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 bg-white font-mono tabular-nums ${
+                    className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 bg-white font-mono tabular-nums ${
                       validationErrors.cyCutDate
                         ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
                         : 'border-slate-300 focus:ring-sky-500'
@@ -1112,7 +1112,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     type="date"
                     value={formData.etd || ''}
                     onChange={(e) => handleChange('etd', e.target.value)}
-                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-mono tabular-nums ${
+                    className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-mono tabular-nums ${
                       validationErrors.etd
                         ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
                         : 'border-slate-300 focus:ring-sky-500'
@@ -1133,7 +1133,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     type="date"
                     value={formData.eta || ''}
                     onChange={(e) => handleChange('eta', e.target.value)}
-                    className={`w-full px-3 py-2 text-sm border rounded-lg focus:ring-2 font-mono tabular-nums ${
+                    className={`w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border rounded-lg focus:ring-2 font-mono tabular-nums ${
                       validationErrors.eta
                         ? 'border-rose-500 ring-2 ring-rose-200 focus:ring-rose-500'
                         : 'border-slate-300 focus:ring-sky-500'
@@ -1154,14 +1154,14 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     <Package className="w-4 h-4 text-sky-700" />
                     <span>Container Details &amp; Quantity</span>
                   </label>
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-slate-500 font-semibold mr-1">Quick Select:</span>
                     {[1, 2, 3, 4].map((cnt) => (
                       <button
                         key={cnt}
                         type="button"
                         onClick={() => handleContainerCountChange(cnt)}
-                        className={`px-2.5 py-0.5 text-xs font-bold rounded border transition-colors ${
+                        className={`px-2.5 py-1.5 sm:py-0.5 text-xs font-bold rounded border transition-colors ${
                           (formData.containerCount || 1) === cnt
                             ? 'bg-sky-600 text-white border-sky-700 shadow-sm'
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-sky-100'
@@ -1184,7 +1184,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       max="100"
                       value={formData.containerCount || 1}
                       onChange={(e) => handleContainerCountChange(parseInt(e.target.value) || 1)}
-                      className="w-full px-3 py-2 text-sm font-bold text-slate-800 bg-white border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-bold text-slate-800 bg-white border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                     />
                   </div>
 
@@ -1195,7 +1195,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     <select
                       value={formData.containerSize || "40' HC"}
                       onChange={(e) => handleContainerSizeChange(e.target.value)}
-                      className="w-full px-3 py-2 text-sm font-semibold text-slate-800 bg-white border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-semibold text-slate-800 bg-white border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                     >
                       <option value="40' HC">40' HC (High Cube)</option>
                       <option value="20' GP">20' GP (Standard)</option>
@@ -1215,7 +1215,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       value={formData.cargoVolumeSize || ''}
                       onChange={(e) => handleChange('cargoVolumeSize', e.target.value)}
                       placeholder="e.g. 3 X 40' HC"
-                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
                     />
                   </div>
                 </div>
@@ -1230,7 +1230,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       value={formData.containerNumbers || ''}
                       onChange={(e) => handleChange('containerNumbers', e.target.value)}
                       placeholder="e.g. MSCU1234567, TGHU7654321, TEMU9876543"
-                      className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
                     />
                   </div>
 
@@ -1243,7 +1243,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       value={formData.commodity || ''}
                       onChange={(e) => handleChange('commodity', e.target.value)}
                       placeholder="e.g. USED MOTOR VEHICLES"
-                      className="w-full px-3 py-2 text-sm font-semibold border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm font-semibold border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
                     />
                   </div>
                 </div>
@@ -1259,7 +1259,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       value={formData.sealNumbers || ''}
                       onChange={(e) => handleChange('sealNumbers', e.target.value)}
                       placeholder="e.g. ML-JP048291"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
                     />
                   </div>
 
@@ -1272,7 +1272,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       value={formData.grossWeightKg || ''}
                       onChange={(e) => handleChange('grossWeightKg', e.target.value)}
                       placeholder="e.g. 14,250 KG"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
                     />
                   </div>
 
@@ -1285,7 +1285,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       value={formData.measurementCbm || ''}
                       onChange={(e) => handleChange('measurementCbm', e.target.value)}
                       placeholder="e.g. 68.4 CBM"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
                     />
                   </div>
 
@@ -1298,7 +1298,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                       value={formData.hsCode || ''}
                       onChange={(e) => handleChange('hsCode', e.target.value)}
                       placeholder="e.g. 8703.23"
-                      className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
+                      className="w-full px-2.5 py-2 sm:py-1.5 text-base sm:text-xs font-mono border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 bg-white"
                     />
                   </div>
                 </div>
@@ -1316,7 +1316,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     value={formData.blType || ''}
                     onChange={(e) => handleChange('blType', e.target.value)}
                     placeholder="e.g. ORIGINAL, WAYBILL"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                   />
                   <datalist id="bkg-bltype-list">
                     <option value="ORIGINAL" />
@@ -1336,7 +1336,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     value={formData.freightTerm || ''}
                     onChange={(e) => handleChange('freightTerm', e.target.value)}
                     placeholder="e.g. PREPAID, COLLECT"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                   />
                   <datalist id="bkg-freight-list">
                     <option value="PREPAID" />
@@ -1354,7 +1354,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                     value={formData.blIssuePlace || ''}
                     onChange={(e) => handleChange('blIssuePlace', e.target.value)}
                     placeholder="e.g. TOKYO, JAPAN"
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
+                    className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500 font-semibold"
                   />
                 </div>
               </div>
@@ -1368,24 +1368,24 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
                   value={formData.remarks || ''}
                   onChange={(e) => handleChange('remarks', e.target.value)}
                   placeholder="Operational notes, customs info, cut date notice"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
+                  className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-sky-500"
                 />
               </div>
             </div>
           </div>
 
           {/* Footer buttons */}
-          <div className="flex items-center justify-end gap-3 p-4 border-t border-slate-200 bg-slate-50 shrink-0">
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 p-4 border-t border-slate-200 bg-slate-50 shrink-0">
             <button
               type="button"
               onClick={requestClose}
-              className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-200 hover:bg-slate-300 rounded-lg"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-xs font-semibold text-slate-600 bg-slate-200 hover:bg-slate-300 rounded-lg"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs"
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-5 py-2.5 sm:py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg shadow-xs"
             >
               {initialData ? 'Update Booking' : 'Save Booking & Shipping'}
             </button>

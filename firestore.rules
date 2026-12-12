@@ -94,6 +94,20 @@ service cloud.firestore {
         data.status in ['PENDING', 'PAID'];
     }
 
+    function isValidActivityLog(data) {
+      return data is map &&
+        data.keys().hasAll(['id', 'timestamp', 'action', 'module', 'recordRef', 'userId', 'userName', 'userRole', 'summary']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.timestamp is string && data.timestamp.size() <= 50 &&
+        data.action in ['CREATE', 'UPDATE', 'DELETE', 'PAYMENT', 'STATUS', 'DUPLICATE'] &&
+        data.module is string && data.module.size() <= 60 &&
+        data.recordRef is string && data.recordRef.size() <= 150 &&
+        data.userId is string && data.userId.size() <= 100 &&
+        data.userName is string && data.userName.size() <= 150 &&
+        data.userRole in ['ADMIN', 'STAFF', 'SYSTEM'] &&
+        data.summary is string && data.summary.size() <= 500;
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;
@@ -240,6 +254,13 @@ service cloud.firestore {
       allow get, list: if true;
       allow create, update: if isValidId(salaryId) && isValidSalary(incoming());
       allow delete: if isValidId(salaryId);
+    }
+
+    // Team Activity & Change Audit Logs (Immutable)
+    match /activityLogs/{logId} {
+      allow get, list: if true;
+      allow create: if isValidId(logId) && isValidActivityLog(incoming());
+      allow update, delete: if false;
     }
   }
 }
