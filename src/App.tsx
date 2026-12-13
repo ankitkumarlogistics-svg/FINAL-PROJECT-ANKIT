@@ -204,6 +204,36 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 
+const ACTIVE_TAB_STORAGE_KEY = 'ytl_active_tab_v1';
+const VALID_ACTIVE_TABS: readonly ActiveTab[] = [
+  'dashboard',
+  'bookings',
+  'customSi',
+  'drayage',
+  'quotations',
+  'invoices',
+  'customerPayments',
+  'customers',
+  'kyc',
+  'salary',
+  'masters',
+  'admin',
+  'settings',
+];
+
+function readPersistedTab(): ActiveTab {
+  if (typeof window === 'undefined') return 'dashboard';
+  const hashTab = window.location.hash.replace(/^#\/?/, '') as ActiveTab;
+  if (VALID_ACTIVE_TABS.includes(hashTab)) return hashTab;
+  try {
+    const stored = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY) as ActiveTab | null;
+    if (stored && VALID_ACTIVE_TABS.includes(stored)) return stored;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'dashboard';
+}
+
 export default function App() {
   const [company, setCompany] = useState<CompanyProfile>(getCompanyProfile);
   const [bookings, setBookings] = useState<BookingConfirmation[]>(getBookings);
@@ -212,7 +242,22 @@ export default function App() {
   const [users, setUsers] = useState<AppUser[]>(getUsers);
   const [session, setSession] = useState<AuthSession>(getCurrentSession);
   const [language, setLanguage] = useState<Language>(getStoredLanguage);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(readPersistedTab);
+
+  const setActiveTab = useCallback((tab: ActiveTab) => {
+    setActiveTabState(tab);
+    try {
+      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tab);
+    } catch {
+      // Ignore storage errors
+    }
+    if (typeof window !== 'undefined') {
+      const targetHash = `#${tab}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash);
+      }
+    }
+  }, []);
 
   // Logistics Module State
   const [customers, setCustomers] = useState<Customer[]>(getCustomers);
@@ -761,6 +806,40 @@ export default function App() {
     };
   }, []);
 
+  // Keep active module synced with URL hash & localStorage across refreshes and Back/Forward
+  useEffect(() => {
+    if (!session.isAuthenticated) return;
+    const targetHash = `#${activeTab}`;
+    if (window.location.hash !== targetHash) {
+      window.history.replaceState(null, '', targetHash);
+    }
+    try {
+      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, activeTab);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [session.isAuthenticated, activeTab]);
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const hashTab = window.location.hash.replace(/^#\/?/, '') as ActiveTab;
+      if (VALID_ACTIVE_TABS.includes(hashTab)) {
+        setActiveTabState(hashTab);
+        try {
+          localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, hashTab);
+        } catch {
+          // Ignore storage errors
+        }
+      }
+    };
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('popstate', syncFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('popstate', syncFromHash);
+    };
+  }, []);
+
   // Automatically redirect if the current user does not have access to activeTab
   useEffect(() => {
     if (session.isAuthenticated && session.currentUser) {
@@ -768,7 +847,7 @@ export default function App() {
         setActiveTab(getFirstAllowedTab(session.currentUser));
       }
     }
-  }, [session.isAuthenticated, session.currentUser, activeTab]);
+  }, [session.isAuthenticated, session.currentUser, activeTab, setActiveTab]);
 
   // --- Auth Handlers ---
   const handleLoginSuccess = (user: AppUser) => {
@@ -822,6 +901,15 @@ export default function App() {
 
   const handleLogout = () => {
     clearCurrentSession();
+    try {
+      localStorage.removeItem(ACTIVE_TAB_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+    if (typeof window !== 'undefined' && window.location.hash) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    setActiveTabState('dashboard');
     setSession({
       currentUser: null,
       isAuthenticated: false,
