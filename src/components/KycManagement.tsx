@@ -32,6 +32,7 @@ import {
 } from '../types';
 import { exportDedicatedKycRecordsToExcel } from '../utils/excelExport';
 import { downloadElementAsPdf } from '../utils/pdfExport';
+import { getLocalTodayYmd } from '../utils/interconnection';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
 interface KycManagementProps {
@@ -89,7 +90,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
     fpod: '',
     pod: '',
     status: 'VERIFIED',
-    documentDate: new Date().toISOString().slice(0, 10),
+    documentDate: getLocalTodayYmd(),
     remarks: '',
     createdAt: '',
     updatedAt: '',
@@ -188,7 +189,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
       fpod: '',
       pod: '',
       status: 'VERIFIED',
-      documentDate: new Date().toISOString().slice(0, 10),
+      documentDate: getLocalTodayYmd(),
       remarks: '',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -234,7 +235,7 @@ export const KycManagement: React.FC<KycManagementProps> = ({
         fpod: formData.fpod || '',
         pod: formData.pod || '',
         status: formData.status || 'VERIFIED',
-        documentDate: formData.documentDate || new Date().toISOString().slice(0, 10),
+        documentDate: formData.documentDate || getLocalTodayYmd(),
         updatedAt: new Date().toISOString(),
         createdAt: formData.createdAt || new Date().toISOString(),
       };

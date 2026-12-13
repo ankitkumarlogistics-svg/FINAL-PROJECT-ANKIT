@@ -308,6 +308,7 @@ export interface PaymentTransaction {
   date: string;
   amountJpy: number;
   amountUsd?: number;
+  kind?: 'PAYMENT' | 'REFUND' | 'CREDIT_TRANSFER';
   method?: string;
   reference?: string;
   notes?: string;

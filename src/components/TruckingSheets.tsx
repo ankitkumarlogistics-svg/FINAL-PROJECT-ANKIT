@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { downloadElementAsPdf } from '../utils/pdfExport';
+import { getLocalTodayYmd } from '../utils/interconnection';
 import { JapaneseSeal } from './JapaneseSeal';
 
 interface TruckingSheetsProps {
@@ -65,16 +66,18 @@ export const TruckingSheets: React.FC<TruckingSheetsProps> = ({
   const [truckingCompanyRemarks, setTruckingCompanyRemarks] = useState('');
   const [customerRemarks, setCustomerRemarks] = useState('');
   const [internalRemarks, setInternalRemarks] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const openAddModal = () => {
+    setFormError(null);
     setEditingSheet(null);
     setSheetNumber(`TRK-${new Date().getFullYear()}-${String(sheets.length + 1).padStart(4, '0')}`);
     setCustomerCompany(customers[0]?.name || '');
     setShipperCompany(shippers[0]?.name || 'YOKOHAMA TRADING & LOGISTICS CO., LTD.');
     setTruckingCompany(truckingCompanies[0]?.companyNameEn || '');
     setIsNonBillable(false);
-    setPickupDate(new Date().toISOString().split('T')[0]);
-    setDeliveryDate(new Date().toISOString().split('T')[0]);
+    setPickupDate(getLocalTodayYmd());
+    setDeliveryDate(getLocalTodayYmd());
     setPickupLocation('');
     setDeliveryLocation('');
     setAuctionBuyer('');
@@ -86,6 +89,7 @@ export const TruckingSheets: React.FC<TruckingSheetsProps> = ({
   };
 
   const openEditModal = (s: TruckingSheet) => {
+    setFormError(null);
     setEditingSheet(s);
     setSheetNumber(s.sheetNumber || '');
     setCustomerCompany(s.customerCompany || '');
@@ -106,32 +110,33 @@ export const TruckingSheets: React.FC<TruckingSheetsProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!customerCompany.trim()) {
-      alert('Customer Company is ');
+      setFormError('Customer Company is required.');
       return;
     }
     if (!shipperCompany.trim()) {
-      alert('Shipper Company is ');
+      setFormError('Shipper Company is required.');
       return;
     }
     if (!truckingCompany.trim()) {
-      alert('Trucking Company is ');
+      setFormError('Trucking Company is required.');
       return;
     }
     if (!pickupDate) {
-      alert('Pickup Date is ');
+      setFormError('Pickup Date is required.');
       return;
     }
     if (!deliveryDate) {
-      alert('Delivery Date is ');
+      setFormError('Delivery Date is required.');
       return;
     }
     if (!pickupLocation.trim()) {
-      alert('Pickup Location is ');
+      setFormError('Pickup Location is required.');
       return;
     }
     if (!deliveryLocation.trim()) {
-      alert('Delivery Location is ');
+      setFormError('Delivery Location is required.');
       return;
     }
 
@@ -205,7 +210,7 @@ export const TruckingSheets: React.FC<TruckingSheetsProps> = ({
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Trucking_Sheets');
-    XLSX.writeFile(wb, `Trucking_Sheets_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Trucking_Sheets_${getLocalTodayYmd()}.xlsx`);
   };
 
   // Direct PDF Download for Trucking Dispatch Sheet
@@ -587,6 +592,11 @@ export const TruckingSheets: React.FC<TruckingSheetsProps> = ({
             </div>
 
             <form onSubmit={handleSave} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              {formError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold">
+                  {formError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">

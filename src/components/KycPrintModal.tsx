@@ -12,6 +12,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { downloadElementAsPdf } from '../utils/pdfExport';
+import { getLocalTodayYmd } from '../utils/interconnection';
 
 interface KycPrintModalProps {
   isOpen: boolean;
@@ -231,7 +232,7 @@ export const KycPrintModal: React.FC<KycPrintModalProps> = ({
                       KNOW YOUR CUSTOMER (KYC) VERIFICATION RECORD
                     </div>
                     <div className="text-xs font-mono text-slate-600">
-                      Date: {booking.date || new Date().toISOString().split('T')[0]}
+                      Date: {booking.date || getLocalTodayYmd()}
                     </div>
                   </div>
                   <div className="text-[11px] text-slate-500 italic mt-0.5">

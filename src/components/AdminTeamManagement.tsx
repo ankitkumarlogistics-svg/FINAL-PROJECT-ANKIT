@@ -6,7 +6,8 @@ import {
   DEFAULT_STAFF_PERMISSIONS,
   getEffectivePermissions,
 } from '../utils/permissions';
-import { formatInvoiceCreatedDateTime } from '../utils/interconnection';
+import { formatInvoiceCreatedDateTime, getLocalTodayYmd } from '../utils/interconnection';
+import { readPersistedSubState, writePersistedSubState } from '../utils/tabPersistence';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 import {
   Users,
@@ -74,7 +75,13 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
   onOpenChangePassword,
 }) => {
   const t = translations[language];
-  const [activeSubTab, setActiveSubTab] = useState<'accounts' | 'activity'>('accounts');
+  const [activeSubTab, setActiveSubTab] = useState<'accounts' | 'activity'>(() =>
+    readPersistedSubState('ytl_admin_subtab_v1', ['accounts', 'activity'] as const, 'accounts')
+  );
+
+  useEffect(() => {
+    writePersistedSubState('ytl_admin_subtab_v1', activeSubTab);
+  }, [activeSubTab]);
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
 
@@ -373,7 +380,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Team_Roster');
-    XLSX.writeFile(wb, `Team_Roster_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Team_Roster_${getLocalTodayYmd()}.xlsx`);
   };
 
   // Download PDF Security Audit Report
@@ -383,7 +390,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
     if (adminAuditPrintRef.current) {
       await downloadElementAsPdf({
         element: adminAuditPrintRef.current,
-        filename: `Security_Audit_Report_${new Date().toISOString().split('T')[0]}.pdf`,
+        filename: `Security_Audit_Report_${getLocalTodayYmd()}.pdf`,
       });
     }
     setIsExportingPdf(false);
@@ -448,7 +455,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
     const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Team_Change_Log');
-    XLSX.writeFile(wb, `Team_Change_Log_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Team_Change_Log_${getLocalTodayYmd()}.xlsx`);
   };
 
   const getActionBadgeClass = (action: ActivityLogEntry['action']) => {
@@ -1669,7 +1676,7 @@ export const AdminTeamManagement: React.FC<AdminTeamManagementProps> = ({
             <div className="text-right flex flex-col items-end">
               <JapaneseSeal text="機密証" size="md" />
               <span className="text-[10px] text-slate-500 font-mono mt-1">
-                AUDIT DATE: {new Date().toISOString().slice(0, 10)}
+                AUDIT DATE: {getLocalTodayYmd()}
               </span>
             </div>
           </div>

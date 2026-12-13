@@ -10,6 +10,7 @@ import {
   MasterData,
 } from '../types';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
+import { getLocalTodayYmd } from '../utils/interconnection';
 import { X, Sparkles, Building2, Ship, Package, ShieldCheck, AlertCircle } from 'lucide-react';
 
 interface BookingFormModalProps {
@@ -43,7 +44,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
     blNo: '',
     status: 'CONFIRMED',
     customBy: undefined,
-    date: new Date().toISOString().slice(0, 10),
+    date: getLocalTodayYmd(),
     customerCompany: '',
     forwarderCompany: '',
     shipperCompany: '',
@@ -142,7 +143,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
         blNo: '',
         status: 'CONFIRMED',
         customBy: undefined,
-        date: new Date().toISOString().slice(0, 10),
+        date: getLocalTodayYmd(),
         customerCompany: '',
         forwarderCompany: '',
         shipperCompany: '',
@@ -282,7 +283,7 @@ export const BookingFormModal: React.FC<BookingFormModalProps> = ({
 
   const handleQuickNumber = () => {
     const randomNum = Math.floor(100000 + Math.random() * 900000);
-    setFormData((prev) => ({ ...prev, bookingNumber: `TYO${randomNum}` }));
+    handleChange('bookingNumber', `TYO${randomNum}`);
   };
 
   const handleSubmit = (e: React.FormEvent) => {

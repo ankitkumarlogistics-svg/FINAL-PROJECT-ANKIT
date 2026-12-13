@@ -11,9 +11,11 @@ import {
   computeInvoiceProfitLoss,
   computeOverallProfitLossSummary,
   formatInvoiceAmount,
+  getLocalTodayYmd,
   isUsdOnlyInvoice,
   roundUsd,
 } from '../utils/interconnection';
+import { readPersistedSubState, writePersistedSubState } from '../utils/tabPersistence';
 import {
   TrendingUp,
   TrendingDown,
@@ -30,6 +32,7 @@ import {
   Receipt,
   Ship,
   X,
+  CalendarClock,
 } from 'lucide-react';
 
 export interface OwnerSimpleDashboardProps {
@@ -41,6 +44,7 @@ export interface OwnerSimpleDashboardProps {
   onEditCosting: (invoice: FreightInvoice) => void;
   onViewInvoice: (invoice: FreightInvoice) => void;
   onOpenTeamReport: () => void;
+  onOpenEtaReport?: () => void;
   onCreateBooking: () => void;
   onCreateInvoice: () => void;
   onNavigateTab: (tab: ActiveTab) => void;
@@ -140,6 +144,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
   onEditCosting,
   onViewInvoice,
   onOpenTeamReport,
+  onOpenEtaReport,
   onCreateBooking,
   onCreateInvoice,
   onNavigateTab,
@@ -153,16 +158,34 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
     }
   });
 
-  const [subTab, setSubTab] = useState<OwnerSubTab>('action_today');
+  const [subTab, setSubTab] = useState<OwnerSubTab>(() =>
+    readPersistedSubState(
+      'ytl_owner_subtab_v1',
+      ['action_today', 'received_log', 'shipment_pl'] as const,
+      'action_today'
+    )
+  );
   const [searchTerm, setSearchTerm] = useState('');
-  const [plFilter, setPlFilter] = useState<PlListFilter>('ALL');
+  const [plFilter, setPlFilter] = useState<PlListFilter>(() =>
+    readPersistedSubState(
+      'ytl_owner_pl_filter_v1',
+      ['ALL', 'PROFIT', 'LOSS', 'NO_COST'] as const,
+      'ALL'
+    )
+  );
+
+  useEffect(() => {
+    writePersistedSubState('ytl_owner_subtab_v1', subTab);
+  }, [subTab]);
+
+  useEffect(() => {
+    writePersistedSubState('ytl_owner_pl_filter_v1', plFilter);
+  }, [plFilter]);
 
   // Quick collect modal inside Owner View so owner doesn't have to switch pages
   const [collectingInvoice, setCollectingInvoice] = useState<FreightInvoice | null>(null);
   const [collectAmount, setCollectAmount] = useState<number>(0);
-  const [collectDate, setCollectDate] = useState<string>(() =>
-    new Date().toISOString().slice(0, 10)
-  );
+  const [collectDate, setCollectDate] = useState<string>(() => getLocalTodayYmd());
   const [collectMethod, setCollectMethod] = useState<string>('Bank Transfer (SMBC)');
 
   useEffect(() => {
@@ -300,7 +323,7 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
     const fin = computeCustomerInvoiceFinance(inv);
     setCollectingInvoice(inv);
     setCollectAmount(fin.outstandingAmount);
-    setCollectDate(new Date().toISOString().slice(0, 10));
+    setCollectDate(getLocalTodayYmd());
     setCollectMethod('Bank Transfer (SMBC)');
   };
 
@@ -316,15 +339,19 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
         setCollectingInvoice(null);
         return;
       }
-      const newReceivedUsd = roundUsd(Math.min(prevFin.totalUsd, prevFin.receivedUsd + addUsd));
+      const newReceivedUsd = roundUsd(prevFin.receivedUsd + addUsd);
       const newOutstandingUsd = roundUsd(Math.max(0, prevFin.totalUsd - newReceivedUsd));
       const newTx: PaymentTransaction = {
         id: `cpay-${Date.now()}`,
         date: collectDate,
         amountJpy: 0,
         amountUsd: addUsd,
+        kind: 'PAYMENT',
         method: collectMethod,
-        notes: 'Recorded from Owner View',
+        notes:
+          newReceivedUsd > prevFin.totalUsd
+            ? `Recorded from Owner View (+${formatInvoiceAmount(roundUsd(newReceivedUsd - prevFin.totalUsd), 'USD')} excess credit)`
+            : 'Recorded from Owner View',
       };
       const draft: FreightInvoice = {
         ...collectingInvoice,
@@ -348,14 +375,18 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
       setCollectingInvoice(null);
       return;
     }
-    const newReceived = Math.min(prevFin.totalJpy, prevFin.receivedJpy + addAmt);
+    const newReceived = prevFin.receivedJpy + addAmt;
     const newOutstanding = Math.max(0, prevFin.totalJpy - newReceived);
     const newTx: PaymentTransaction = {
       id: `cpay-${Date.now()}`,
       date: collectDate,
       amountJpy: addAmt,
+      kind: 'PAYMENT',
       method: collectMethod,
-      notes: 'Recorded from Owner View',
+      notes:
+        newReceived > prevFin.totalJpy
+          ? `Recorded from Owner View (+¥${(newReceived - prevFin.totalJpy).toLocaleString()} excess credit)`
+          : 'Recorded from Owner View',
     };
     const draft: FreightInvoice = {
       ...collectingInvoice,
@@ -415,6 +446,17 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
               आसान Hindi / Hinglish
             </button>
           </div>
+
+          {onOpenEtaReport && (
+            <button
+              type="button"
+              onClick={onOpenEtaReport}
+              className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2 text-xs font-bold text-white bg-sky-700 hover:bg-sky-800 rounded-lg flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            >
+              <CalendarClock className="w-4 h-4 text-amber-200" />
+              <span>{ownerLang === 'hi' ? 'Daily ETA PDF' : 'Customer ETA PDF'}</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -536,7 +578,16 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                 + {formatInvoiceAmount(summary.collectedCustomerUsd, 'USD')} USD
               </div>
             )}
-            <div className="text-xs text-slate-600">{text.receivedSub}</div>
+            {(summary.excessCustomerJpy > 0 || summary.excessCustomerUsd > 0) ? (
+              <div className="text-xs font-semibold text-sky-700">
+                Includes +¥{summary.excessCustomerJpy.toLocaleString()}
+                {summary.excessCustomerUsd > 0 &&
+                  ` / +${formatInvoiceAmount(summary.excessCustomerUsd, 'USD')}`}{' '}
+                advance credit
+              </div>
+            ) : (
+              <div className="text-xs text-slate-600">{text.receivedSub}</div>
+            )}
           </div>
 
           <div className="w-full pt-3 border-t border-slate-100 space-y-1.5">
@@ -856,7 +907,9 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                       </div>
                       <div className="text-[11px] text-slate-500 font-mono tabular-nums">
                         Total Bill: {formatInvoiceAmount(finance.totalAmount, finance.currency)}
-                        {finance.outstandingAmount > 0
+                        {finance.hasExcessCredit
+                          ? ` · Excess Credit: +${formatInvoiceAmount(finance.excessAmount, finance.currency)}`
+                          : finance.outstandingAmount > 0
                           ? ` · Remaining: ${formatInvoiceAmount(finance.outstandingAmount, finance.currency)}`
                           : ''}
                       </div>
@@ -1107,6 +1160,39 @@ export const OwnerSimpleDashboard: React.FC<OwnerSimpleDashboardProps> = ({
                   }
                   className="w-full px-3 py-2.5 text-base font-mono font-bold border border-slate-300 rounded-lg"
                 />
+                {(() => {
+                  const fin = computeCustomerInvoiceFinance(collectingInvoice);
+                  const remainingAfter = fin.isUsdInvoice
+                    ? roundUsd(Math.max(0, fin.totalUsd - (collectAmount || 0)))
+                    : Math.max(0, fin.totalJpy - (collectAmount || 0));
+                  const excessAfter = fin.isUsdInvoice
+                    ? roundUsd(Math.max(0, (collectAmount || 0) - fin.totalUsd))
+                    : Math.max(0, (collectAmount || 0) - fin.totalJpy);
+                  return (
+                    <div
+                      className={`mt-2 px-3 py-2 rounded-lg border text-xs flex items-center justify-between ${
+                        excessAfter > 0
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <span className="font-semibold">
+                        {excessAfter > 0
+                          ? 'Excess / Advance Credit'
+                          : remainingAfter > 0
+                          ? 'Remaining Due After Save'
+                          : 'Status After Save'}
+                      </span>
+                      <span className="font-mono font-extrabold">
+                        {excessAfter > 0
+                          ? `+${formatInvoiceAmount(excessAfter, fin.currency)} Credit`
+                          : remainingAfter > 0
+                          ? formatInvoiceAmount(remainingAfter, fin.currency)
+                          : 'Paid in Full'}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

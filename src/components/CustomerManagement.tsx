@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { downloadElementAsPdf } from '../utils/pdfExport';
+import { getLocalTodayYmd } from '../utils/interconnection';
 import { JapaneseSeal } from './JapaneseSeal';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
 
@@ -215,7 +216,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Customers');
-    XLSX.writeFile(wb, `Customers_Directory_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Customers_Directory_${getLocalTodayYmd()}.xlsx`);
   };
 
   const copyToClipboard = (text: string, id: string) => {
@@ -586,7 +587,7 @@ export const CustomerManagement: React.FC<CustomerManagementProps> = ({
                 CUSTOMER ACCOUNT & KYC REGISTRATION RECORD
               </div>
               <div className="text-xs font-mono text-slate-500">
-                Date: {new Date().toISOString().split('T')[0]}
+                Date: {getLocalTodayYmd()}
               </div>
             </div>
 

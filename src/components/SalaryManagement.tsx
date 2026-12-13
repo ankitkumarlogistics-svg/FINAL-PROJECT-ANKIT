@@ -7,6 +7,7 @@ import {
 } from '../types';
 import { exportSalariesToExcel } from '../utils/excelExport';
 import { downloadElementAsPdf } from '../utils/pdfExport';
+import { getLocalTodayYmd } from '../utils/interconnection';
 import {
   Banknote,
   Calendar,
@@ -51,7 +52,7 @@ export const SalaryManagement: React.FC<SalaryManagementProps> = ({
   const slipPrintRef = useRef<HTMLDivElement>(null);
 
   // Form fields
-  const [salaryMonth, setSalaryMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [salaryMonth, setSalaryMonth] = useState(() => getLocalTodayYmd().slice(0, 7));
   const [employeeName, setEmployeeName] = useState('');
   const [employeeCode, setEmployeeCode] = useState('');
   const [department, setDepartment] = useState('');
@@ -116,7 +117,7 @@ export const SalaryManagement: React.FC<SalaryManagementProps> = ({
   }, [basicSalaryJpy, allowancesJpy, overtimeJpy, deductionsJpy]);
 
   const openCreateModal = () => {
-    const currentMonth = new Date().toISOString().slice(0, 7);
+    const currentMonth = getLocalTodayYmd().slice(0, 7);
     const nextCode = `EMP-${String(salaries.length + 1).padStart(3, '0')}`;
     setEditingSalary(null);
     setSalaryMonth(monthFilter !== 'ALL' ? monthFilter : currentMonth);
@@ -171,7 +172,7 @@ export const SalaryManagement: React.FC<SalaryManagementProps> = ({
 
     const record: SalaryRecord = {
       id: editingSalary?.id || `sal-${Date.now()}`,
-      salaryMonth: salaryMonth || now.slice(0, 7),
+      salaryMonth: salaryMonth || getLocalTodayYmd().slice(0, 7),
       employeeName: employeeName.trim(),
       employeeCode: employeeCode.trim().toUpperCase(),
       department: department.trim() || 'Operations',
@@ -182,7 +183,7 @@ export const SalaryManagement: React.FC<SalaryManagementProps> = ({
       deductionsJpy: deductions,
       netSalaryJpy,
       paymentMethod: paymentMethod.trim() || 'Bank Transfer',
-      paymentDate: status === 'PAID' ? paymentDate || now.slice(0, 10) : paymentDate,
+      paymentDate: status === 'PAID' ? paymentDate || getLocalTodayYmd() : paymentDate,
       status,
       remarks: remarks.trim(),
       createdAt: editingSalary?.createdAt || now,
@@ -199,7 +200,7 @@ export const SalaryManagement: React.FC<SalaryManagementProps> = ({
     onSaveSalary({
       ...rec,
       status: markPaid ? 'PAID' : 'PENDING',
-      paymentDate: markPaid ? rec.paymentDate || new Date().toISOString().slice(0, 10) : '',
+      paymentDate: markPaid ? rec.paymentDate || getLocalTodayYmd() : '',
       updatedAt: new Date().toISOString(),
     });
   };

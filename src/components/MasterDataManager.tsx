@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { downloadElementAsPdf } from '../utils/pdfExport';
+import { getLocalTodayYmd } from '../utils/interconnection';
+import { readPersistedSubState, writePersistedSubState } from '../utils/tabPersistence';
 import { JapaneseSeal } from './JapaneseSeal';
 
 interface MasterDataManagerProps {
@@ -43,7 +45,24 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
   canExportExcel = false,
   onSaveMasters,
 }) => {
-  const [activeCategory, setActiveCategory] = useState<MasterCategory>('shippingCompanies');
+  const [activeCategory, setActiveCategory] = useState<MasterCategory>(() =>
+    readPersistedSubState(
+      'ytl_masters_cat_v1',
+      [
+        'shippingCompanies',
+        'destinations',
+        'makeModels',
+        'finalDestinations',
+        'portNames',
+        'vehicleColors',
+      ] as const,
+      'shippingCompanies'
+    )
+  );
+
+  useEffect(() => {
+    writePersistedSubState('ytl_masters_cat_v1', activeCategory);
+  }, [activeCategory]);
   const [newItemValue, setNewItemValue] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
@@ -240,7 +259,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
       XLSX.utils.book_append_sheet(wb, ws, cat.title.slice(0, 31));
     });
 
-    XLSX.writeFile(wb, `Logistics_Master_Catalog_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Logistics_Master_Catalog_${getLocalTodayYmd()}.xlsx`);
   };
 
   // Download Master Catalog as PDF
@@ -250,7 +269,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
     if (masterCatalogPrintRef.current) {
       await downloadElementAsPdf({
         element: masterCatalogPrintRef.current,
-        filename: `Master_Catalog_YokohamaLogistics_${new Date().toISOString().split('T')[0]}.pdf`,
+        filename: `Master_Catalog_YokohamaLogistics_${getLocalTodayYmd()}.pdf`,
       });
     }
     setIsExportingPdf(false);
@@ -603,7 +622,7 @@ export const MasterDataManager: React.FC<MasterDataManagerProps> = ({
             <div className="text-right flex flex-col items-end">
               <JapaneseSeal text="台帳証" size="md" />
               <span className="text-[10px] text-slate-500 font-mono mt-1">
-                EXPORT DATE: {new Date().toISOString().slice(0, 10)}
+                EXPORT DATE: {getLocalTodayYmd()}
               </span>
             </div>
           </div>

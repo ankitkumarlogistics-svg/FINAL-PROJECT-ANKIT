@@ -8,7 +8,7 @@ import {
 } from '../types';
 import { exportDrayagesToExcel } from '../utils/excelExport';
 import { downloadElementAsPdf } from '../utils/pdfExport';
-import { compareCyCutDatesDesc } from '../utils/interconnection';
+import { compareCyCutDatesDesc, getLocalTodayYmd } from '../utils/interconnection';
 import {
   CheckCircle2,
   Container,
@@ -123,7 +123,7 @@ export const DrayageManagement: React.FC<DrayageManagementProps> = ({
   }, [drayages, searchTerm, statusFilter]);
 
   const openCreateModal = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalTodayYmd();
     const nextNum = String(drayages.length + 1).padStart(3, '0');
     setEditingRecord(null);
     setDrayageNo(`DRG-${today.slice(0, 4)}-${nextNum}`);

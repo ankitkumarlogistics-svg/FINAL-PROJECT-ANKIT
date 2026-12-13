@@ -2029,21 +2029,45 @@ export const saveUsers = (users: AppUser[]): void => {
 };
 
 export const getCurrentSession = (): AuthSession => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.SESSION);
-    if (!raw) return { currentUser: null, isAuthenticated: false };
-    const session: AuthSession = JSON.parse(raw);
-    if (session && session.isAuthenticated && session.currentUser) {
-      if (session.expiresAt && Date.now() > session.expiresAt) {
-        localStorage.removeItem(STORAGE_KEYS.SESSION);
-        return { currentUser: null, isAuthenticated: false };
+  const tryParse = (raw: string | null): AuthSession | null => {
+    if (!raw) return null;
+    try {
+      const session: AuthSession = JSON.parse(raw);
+      if (session && session.isAuthenticated && session.currentUser) {
+        if (session.expiresAt && Date.now() > session.expiresAt) {
+          return null;
+        }
+        return session;
       }
-      return session;
+    } catch {
+      // Ignore parse error
     }
-    return { currentUser: null, isAuthenticated: false };
+    return null;
+  };
+
+  try {
+    const localRaw = localStorage.getItem(STORAGE_KEYS.SESSION);
+    const localSession = tryParse(localRaw);
+    if (localSession) return localSession;
+    if (localRaw) {
+      localStorage.removeItem(STORAGE_KEYS.SESSION);
+    }
   } catch {
-    return { currentUser: null, isAuthenticated: false };
+    // Ignore localStorage read errors
   }
+
+  try {
+    const ssRaw = sessionStorage.getItem(STORAGE_KEYS.SESSION);
+    const ssSession = tryParse(ssRaw);
+    if (ssSession) return ssSession;
+    if (ssRaw) {
+      sessionStorage.removeItem(STORAGE_KEYS.SESSION);
+    }
+  } catch {
+    // Ignore sessionStorage read errors
+  }
+
+  return { currentUser: null, isAuthenticated: false };
 };
 
 export const saveCurrentSession = (session: AuthSession): void => {
@@ -2052,11 +2076,30 @@ export const saveCurrentSession = (session: AuthSession): void => {
     loginTimestamp: session.loginTimestamp || Date.now(),
     expiresAt: session.expiresAt || Date.now() + 24 * 60 * 60 * 1000,
   };
-  localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(sessionWithExpiry));
+  const serialized = JSON.stringify(sessionWithExpiry);
+  try {
+    localStorage.setItem(STORAGE_KEYS.SESSION, serialized);
+  } catch {
+    // Ignore localStorage quota/partition errors
+  }
+  try {
+    sessionStorage.setItem(STORAGE_KEYS.SESSION, serialized);
+  } catch {
+    // Ignore sessionStorage errors
+  }
 };
 
 export const clearCurrentSession = (): void => {
-  localStorage.removeItem(STORAGE_KEYS.SESSION);
+  try {
+    localStorage.removeItem(STORAGE_KEYS.SESSION);
+  } catch {
+    // Ignore
+  }
+  try {
+    sessionStorage.removeItem(STORAGE_KEYS.SESSION);
+  } catch {
+    // Ignore
+  }
 };
 
 export const getKycRecords = (): KycRecord[] => {

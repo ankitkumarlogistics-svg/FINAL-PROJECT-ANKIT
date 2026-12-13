@@ -837,9 +837,9 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
 
     const receivedJpy = usdOnly
       ? 0
-      : Math.max(0, Math.min(grandTotalJpy, Number(formData.amountReceivedJpy) || 0));
+      : Math.max(0, Math.round(Number(formData.amountReceivedJpy) || 0));
     const receivedUsd = usdOnly
-      ? roundUsd(Math.max(0, Math.min(grandTotalUsd, Number(formData.amountReceivedUsd) || 0)))
+      ? roundUsd(Math.max(0, Number(formData.amountReceivedUsd) || 0))
       : 0;
     const fallbackInvoiceNo = `YTL-FI-${Math.floor(100000 + Math.random() * 900000)}`;
     const resolvedInvoiceNo = (formData.invoiceNo || '').trim() || fallbackInvoiceNo;
@@ -853,7 +853,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       ...(formData as FreightInvoice),
       id: initialData?.id || `inv-${Date.now()}`,
       invoiceNo: resolvedInvoiceNo,
-      date: formData.date || now.slice(0, 10),
+      date: formData.date || getLocalIsoDate(),
       paymentDueDate: formData.paymentDueDate || '',
       customerName: (formData.customerName || '').trim(),
       customerAddress: (formData.customerAddress || '').trim(),
@@ -1693,7 +1693,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       </div>
 
                       {/* Container Quantity */}
-                      <div className="col-span-4 sm:col-span-1.5">
+                      <div className="col-span-4 sm:col-span-1">
                         <div className="flex items-center justify-between mb-0.5">
                           <label className="block text-[10px] font-bold text-slate-700 uppercase">
                             Qty
@@ -1782,7 +1782,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       </div>
 
                       {/* Delete button */}
-                      <div className="col-span-2 sm:col-span-0.5 text-center">
+                      <div className="col-span-2 sm:col-span-1 text-center">
                         <label className="block text-[10px] text-transparent mb-0.5">X</label>
                         <button
                           type="button"
@@ -2048,6 +2048,17 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       )}
                     </span>
                   </div>
+                  {roundUsd((formData.amountReceivedUsd || 0) - (formData.grandTotalUsd || 0)) > 0 && (
+                    <div className="flex justify-between items-center text-xs font-bold pt-1 text-emerald-800 bg-emerald-100/70 px-2.5 py-1.5 rounded">
+                      <span>Excess / Advance Credit:</span>
+                      <span className="font-mono">
+                        +{formatInvoiceAmount(
+                          roundUsd((formData.amountReceivedUsd || 0) - (formData.grandTotalUsd || 0)),
+                          'USD'
+                        )}
+                      </span>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-2">
@@ -2111,6 +2122,14 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
                       ).toLocaleString()}
                     </span>
                   </div>
+                  {(formData.amountReceivedJpy || 0) > (formData.grandTotalJpy || 0) && (
+                    <div className="flex justify-between items-center text-xs font-bold pt-1 text-emerald-800 bg-emerald-100/70 px-2.5 py-1.5 rounded">
+                      <span>Excess / Advance Credit:</span>
+                      <span className="font-mono">
+                        +¥{((formData.amountReceivedJpy || 0) - (formData.grandTotalJpy || 0)).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

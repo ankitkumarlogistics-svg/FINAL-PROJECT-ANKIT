@@ -294,6 +294,12 @@ export const StatsOverview: React.FC<StatsOverviewProps> = ({
                 Overdue: ¥{paymentSummary.overdueJpy.toLocaleString()}
                 {paymentSummary.overdueUsd > 0 && ` + ${formatInvoiceAmount(roundUsd(paymentSummary.overdueUsd), 'USD')}`} ({paymentSummary.overdueCount})
               </span>
+              {(pl.excessCustomerJpy > 0 || pl.excessCustomerUsd > 0) && (
+                <span className="text-emerald-700 font-bold">
+                  Excess Credit: +¥{pl.excessCustomerJpy.toLocaleString()}
+                  {pl.excessCustomerUsd > 0 && ` + ${formatInvoiceAmount(pl.excessCustomerUsd, 'USD')}`}
+                </span>
+              )}
             </div>
           </div>
           <div

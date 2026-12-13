@@ -124,11 +124,13 @@ import {
   CloudSyncStatus,
 } from './services/firebase';
 import {
+  addDaysToLocalYmd,
   compareCyCutDatesDesc,
   computeOverallProfitLossSummary,
   computeCustomerInvoiceFinance,
   computeInvoiceJpyTotalsFromItems,
   formatInvoiceAmount,
+  getLocalTodayYmd,
   getYokohamaCustomUrgentAlerts,
   isUsdOnlyInvoice,
   matchByShipmentKeys,
@@ -159,6 +161,7 @@ import { KycManagement } from './components/KycManagement';
 import { MasterDataManager } from './components/MasterDataManager';
 import { KycPrintModal } from './components/KycPrintModal';
 import { TeamFinanceReportModal } from './components/TeamFinanceReportModal';
+import { EtaScheduleReportModal } from './components/EtaScheduleReportModal';
 import { OwnerSimpleDashboard } from './components/OwnerSimpleDashboard';
 import { CustomSiManagement } from './components/CustomSiManagement';
 import { DrayageManagement } from './components/DrayageManagement';
@@ -204,35 +207,15 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 
-const ACTIVE_TAB_STORAGE_KEY = 'ytl_active_tab_v1';
-const VALID_ACTIVE_TABS: readonly ActiveTab[] = [
-  'dashboard',
-  'bookings',
-  'customSi',
-  'drayage',
-  'quotations',
-  'invoices',
-  'customerPayments',
-  'customers',
-  'kyc',
-  'salary',
-  'masters',
-  'admin',
-  'settings',
-];
-
-function readPersistedTab(): ActiveTab {
-  if (typeof window === 'undefined') return 'dashboard';
-  const hashTab = window.location.hash.replace(/^#\/?/, '') as ActiveTab;
-  if (VALID_ACTIVE_TABS.includes(hashTab)) return hashTab;
-  try {
-    const stored = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY) as ActiveTab | null;
-    if (stored && VALID_ACTIVE_TABS.includes(stored)) return stored;
-  } catch {
-    // Ignore storage errors
-  }
-  return 'dashboard';
-}
+import {
+  clearPersistedNavigation,
+  readPersistedActiveTab,
+  readPersistedSubState,
+  readTabFromUrl,
+  VALID_PAGE_TABS,
+  writePersistedActiveTab,
+  writePersistedSubState,
+} from './utils/tabPersistence';
 
 export default function App() {
   const [company, setCompany] = useState<CompanyProfile>(getCompanyProfile);
@@ -242,21 +225,11 @@ export default function App() {
   const [users, setUsers] = useState<AppUser[]>(getUsers);
   const [session, setSession] = useState<AuthSession>(getCurrentSession);
   const [language, setLanguage] = useState<Language>(getStoredLanguage);
-  const [activeTab, setActiveTabState] = useState<ActiveTab>(readPersistedTab);
+  const [activeTab, setActiveTabState] = useState<ActiveTab>(readPersistedActiveTab);
 
   const setActiveTab = useCallback((tab: ActiveTab) => {
     setActiveTabState(tab);
-    try {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tab);
-    } catch {
-      // Ignore storage errors
-    }
-    if (typeof window !== 'undefined') {
-      const targetHash = `#${tab}`;
-      if (window.location.hash !== targetHash) {
-        window.history.pushState(null, '', targetHash);
-      }
-    }
+    writePersistedActiveTab(tab, { historyMode: 'push' });
   }, []);
 
   // Logistics Module State
@@ -312,6 +285,7 @@ export default function App() {
 
   // Team P&L, Overdue & Received Payment Briefing PDF Modal State
   const [isTeamReportOpen, setIsTeamReportOpen] = useState(false);
+  const [isEtaReportOpen, setIsEtaReportOpen] = useState(false);
   const [teamReportFilteredInvoices, setTeamReportFilteredInvoices] = useState<
     FreightInvoice[] | undefined
   >(undefined);
@@ -325,22 +299,13 @@ export default function App() {
   };
 
   // Owner-Friendly Simple Mode vs Full Operations Mode (persisted across reloads)
-  const [dashboardViewMode, setDashboardViewMode] = useState<'easy' | 'full'>(() => {
-    try {
-      const saved = localStorage.getItem('ytl_dash_view_mode_v1');
-      return saved === 'full' ? 'full' : 'easy';
-    } catch {
-      return 'easy';
-    }
-  });
+  const [dashboardViewMode, setDashboardViewMode] = useState<'easy' | 'full'>(() =>
+    readPersistedSubState('ytl_dash_view_mode_v1', ['easy', 'full'] as const, 'easy')
+  );
 
   const handleSetDashboardViewMode = (mode: 'easy' | 'full') => {
     setDashboardViewMode(mode);
-    try {
-      localStorage.setItem('ytl_dash_view_mode_v1', mode);
-    } catch {
-      // ignore
-    }
+    writePersistedSubState('ytl_dash_view_mode_v1', mode);
   };
 
   // Send to Customer Modal state
@@ -806,37 +771,38 @@ export default function App() {
     };
   }, []);
 
-  // Keep active module synced with URL hash & localStorage across refreshes and Back/Forward
+  // Keep active module synced across URL, storage, refreshes, pagehide, and Back/Forward
   useEffect(() => {
     if (!session.isAuthenticated) return;
-    const targetHash = `#${activeTab}`;
-    if (window.location.hash !== targetHash) {
-      window.history.replaceState(null, '', targetHash);
-    }
-    try {
-      localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, activeTab);
-    } catch {
-      // Ignore storage errors
-    }
+    writePersistedActiveTab(activeTab, { historyMode: 'replace' });
+
+    const flushCurrentTab = () => {
+      writePersistedActiveTab(activeTab, { historyMode: 'none' });
+    };
+    window.addEventListener('pagehide', flushCurrentTab);
+    window.addEventListener('beforeunload', flushCurrentTab);
+    return () => {
+      window.removeEventListener('pagehide', flushCurrentTab);
+      window.removeEventListener('beforeunload', flushCurrentTab);
+    };
   }, [session.isAuthenticated, activeTab]);
 
   useEffect(() => {
-    const syncFromHash = () => {
-      const hashTab = window.location.hash.replace(/^#\/?/, '') as ActiveTab;
-      if (VALID_ACTIVE_TABS.includes(hashTab)) {
-        setActiveTabState(hashTab);
-        try {
-          localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, hashTab);
-        } catch {
-          // Ignore storage errors
-        }
+    const syncFromNavigation = (e: Event) => {
+      const rawState = 'state' in e ? (e as PopStateEvent).state : null;
+      const stateTab = (rawState as { activeTab?: ActiveTab } | null)?.activeTab;
+      const candidate =
+        stateTab && VALID_PAGE_TABS.includes(stateTab) ? stateTab : readTabFromUrl();
+      if (candidate && VALID_PAGE_TABS.includes(candidate)) {
+        setActiveTabState(candidate);
+        writePersistedActiveTab(candidate, { historyMode: 'none' });
       }
     };
-    window.addEventListener('hashchange', syncFromHash);
-    window.addEventListener('popstate', syncFromHash);
+    window.addEventListener('hashchange', syncFromNavigation);
+    window.addEventListener('popstate', syncFromNavigation);
     return () => {
-      window.removeEventListener('hashchange', syncFromHash);
-      window.removeEventListener('popstate', syncFromHash);
+      window.removeEventListener('hashchange', syncFromNavigation);
+      window.removeEventListener('popstate', syncFromNavigation);
     };
   }, []);
 
@@ -844,10 +810,12 @@ export default function App() {
   useEffect(() => {
     if (session.isAuthenticated && session.currentUser) {
       if (!canAccessTab(session.currentUser, activeTab)) {
-        setActiveTab(getFirstAllowedTab(session.currentUser));
+        const fallbackTab = getFirstAllowedTab(session.currentUser);
+        setActiveTabState(fallbackTab);
+        writePersistedActiveTab(fallbackTab, { historyMode: 'replace' });
       }
     }
-  }, [session.isAuthenticated, session.currentUser, activeTab, setActiveTab]);
+  }, [session.isAuthenticated, session.currentUser, activeTab]);
 
   // --- Auth Handlers ---
   const handleLoginSuccess = (user: AppUser) => {
@@ -864,7 +832,16 @@ export default function App() {
     };
     setSession(newSession);
     saveCurrentSession(newSession);
-    setActiveTab(getFirstAllowedTab(user));
+
+    const persistedTab =
+      activeTab !== 'dashboard' && VALID_PAGE_TABS.includes(activeTab)
+        ? activeTab
+        : readPersistedActiveTab();
+    const targetTab = canAccessTab(user, persistedTab)
+      ? persistedTab
+      : getFirstAllowedTab(user);
+    setActiveTabState(targetTab);
+    writePersistedActiveTab(targetTab, { historyMode: 'replace' });
   };
 
   const handleChangeOwnPassword = async (newPassword: string) => {
@@ -901,14 +878,7 @@ export default function App() {
 
   const handleLogout = () => {
     clearCurrentSession();
-    try {
-      localStorage.removeItem(ACTIVE_TAB_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-    if (typeof window !== 'undefined' && window.location.hash) {
-      window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    }
+    clearPersistedNavigation();
     setActiveTabState('dashboard');
     setSession({
       currentUser: null,
@@ -1186,7 +1156,7 @@ export default function App() {
       exists ? 'UPDATE' : 'CREATE',
       'Bookings',
       stampedBooking.bookingNumber,
-      `${stampedBooking.customerCompany} · ${stampedBooking.pol || 'Japan'} -> ${stampedBooking.pod || ''} (CY Cut: ${stampedBooking.cyCutDate || '—'}) · Status: ${stampedBooking.status}`,
+      `${stampedBooking.customerCompany} · ${stampedBooking.pol || 'Japan'} -> ${stampedBooking.pod || ''} (CY Cut: ${stampedBooking.cyCutDate || '—'} · ETA: ${stampedBooking.eta || '—'}) · Status: ${stampedBooking.status}`,
       stampedBooking,
       {
         bookings: updated,
@@ -1195,6 +1165,14 @@ export default function App() {
       },
       { recordId: stampedBooking.id }
     );
+  };
+
+  const handleQuickUpdateBookingEta = (booking: BookingConfirmation, newEta: string) => {
+    handleSaveBooking({
+      ...booking,
+      eta: newEta,
+      updatedAt: new Date().toISOString(),
+    });
   };
 
   const handleDeleteBooking = (id: string) => {
@@ -1220,7 +1198,7 @@ export default function App() {
       ...booking,
       id: `bkg-${Date.now()}`,
       bookingNumber: `TYO${randomNum}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: getLocalTodayYmd(),
       status: 'DRAFT',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -1447,11 +1425,25 @@ export default function App() {
       ? 'Customer Payments'
       : 'Freight Invoices';
 
-    const summaryText = isNewPayment && latestTxn
-      ? `Recorded payment for ${normalized.customerName} (${fin.isUsdInvoice ? `$${(latestTxn.amountUsd || 0).toLocaleString()}` : `¥${(latestTxn.amountJpy || 0).toLocaleString()}`}) · Now ${fin.displayStatus}`
-      : isDueDateOnlyChange
-      ? `Updated payment due date for ${normalized.customerName} to ${normalized.paymentDueDate}`
-      : `${normalized.customerName} · ${fin.currency} ${fin.totalAmount} · ${fin.displayStatus}`;
+    const latestAmt = latestTxn
+      ? fin.isUsdInvoice
+        ? latestTxn.amountUsd || 0
+        : latestTxn.amountJpy || 0
+      : 0;
+    const formattedLatestAmt = fin.isUsdInvoice
+      ? `$${Math.abs(latestAmt).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+      : `¥${Math.abs(latestAmt).toLocaleString()}`;
+
+    const summaryText =
+      isNewPayment && latestTxn
+        ? latestTxn.kind === 'REFUND' || latestAmt < 0
+          ? `${latestTxn.kind === 'CREDIT_TRANSFER' ? 'Applied excess credit from' : 'Refunded excess payment for'} ${normalized.customerName} (${formattedLatestAmt}) · Now ${fin.displayStatus}`
+          : latestTxn.kind === 'CREDIT_TRANSFER'
+          ? `Applied advance credit to ${normalized.customerName} (${formattedLatestAmt}) · Now ${fin.displayStatus}`
+          : `Recorded payment for ${normalized.customerName} (${formattedLatestAmt}) · Now ${fin.displayStatus}`
+        : isDueDateOnlyChange
+        ? `Updated payment due date for ${normalized.customerName} to ${normalized.paymentDueDate}`
+        : `${normalized.customerName} · ${fin.currency} ${fin.totalAmount} · ${fin.displayStatus}`;
 
     recordBackupChange(
       exists ? 'UPDATE' : 'CREATE',
@@ -1489,8 +1481,8 @@ export default function App() {
       ...invoice,
       id: `inv-${Date.now()}`,
       invoiceNo: `YTL-FI-${randomNum}`,
-      date: new Date().toISOString().slice(0, 10),
-      paymentDueDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10),
+      date: getLocalTodayYmd(),
+      paymentDueDate: addDaysToLocalYmd(5),
       status: 'PENDING',
       amountReceivedJpy: 0,
       outstandingBalanceJpy: isUsd ? 0 : fin.totalJpy,
@@ -1516,6 +1508,7 @@ export default function App() {
   };
 
   const handleToggleInvoiceStatus = (id: string) => {
+    const todayYmd = getLocalTodayYmd();
     let changedInvoice: FreightInvoice | null = null;
     const updated: FreightInvoice[] = invoices.map((inv) => {
       if (inv.id === id) {
@@ -1526,17 +1519,17 @@ export default function App() {
               ...inv,
               amountReceivedJpy: 0,
               outstandingBalanceJpy: 0,
-              amountReceivedUsd: markPaid ? prevFin.totalUsd : 0,
+              amountReceivedUsd: markPaid ? Math.max(prevFin.totalUsd, prevFin.receivedUsd) : 0,
               outstandingBalanceUsd: markPaid ? 0 : prevFin.totalUsd,
-              lastPaymentDate: markPaid ? new Date().toISOString().slice(0, 10) : inv.lastPaymentDate,
+              lastPaymentDate: markPaid ? todayYmd : inv.lastPaymentDate,
               status: (markPaid ? 'PAID' : 'PENDING') as InvoiceStatus,
               updatedAt: new Date().toISOString(),
             }
           : {
               ...inv,
-              amountReceivedJpy: markPaid ? prevFin.totalJpy : 0,
+              amountReceivedJpy: markPaid ? Math.max(prevFin.totalJpy, prevFin.receivedJpy) : 0,
               outstandingBalanceJpy: markPaid ? 0 : prevFin.totalJpy,
-              lastPaymentDate: markPaid ? new Date().toISOString().slice(0, 10) : inv.lastPaymentDate,
+              lastPaymentDate: markPaid ? todayYmd : inv.lastPaymentDate,
               status: (markPaid ? 'PAID' : 'PENDING') as InvoiceStatus,
               updatedAt: new Date().toISOString(),
             };
@@ -2081,6 +2074,7 @@ export default function App() {
                 onEditCosting={handleEditInvoiceCosting}
                 onViewInvoice={handleViewInvoice}
                 onOpenTeamReport={() => handleOpenTeamReport()}
+                onOpenEtaReport={() => setIsEtaReportOpen(true)}
                 onCreateBooking={() => {
                   setEditingBooking(null);
                   setIsBookingModalOpen(true);
@@ -2467,6 +2461,8 @@ export default function App() {
               onDownloadPdf={handleDirectDownloadBooking}
               onSendCustomer={handleSendBooking}
               onPrintKyc={handleOpenKycModal}
+              onOpenEtaReport={() => setIsEtaReportOpen(true)}
+              onQuickUpdateEta={handleQuickUpdateBookingEta}
               onOpenCustomSi={
                 canAccessTab(session.currentUser, 'customSi')
                   ? () => setActiveTab('customSi')
@@ -2807,6 +2803,15 @@ export default function App() {
           preparedByName={session.currentUser?.name || session.currentUser?.userId}
         />
       )}
+
+      {/* 7B. Daily Customer Shipment Arrival Schedule (ETA) PDF Modal */}
+      <EtaScheduleReportModal
+        isOpen={isEtaReportOpen}
+        onClose={() => setIsEtaReportOpen(false)}
+        bookings={bookings}
+        company={company}
+        preparedByName={session.currentUser?.name || session.currentUser?.userId}
+      />
 
       {/* 8. Change Own Password Modal (Admin & Staff) */}
       <ChangePasswordModal

@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { downloadElementAsPdf } from '../utils/pdfExport';
+import { getLocalTodayYmd } from '../utils/interconnection';
 import { JapaneseSeal } from './JapaneseSeal';
 
 interface TruckingCompaniesProps {
@@ -84,8 +85,10 @@ export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
   const [cityJp, setCityJp] = useState('');
   const [addressEn, setAddressEn] = useState('');
   const [addressJp, setAddressJp] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const openAddModal = () => {
+    setFormError(null);
     setEditingCompany(null);
     setCompanyNameEn('');
     setCompanyNameJp('');
@@ -107,6 +110,7 @@ export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
   };
 
   const openEditModal = (c: TruckingCompany) => {
+    setFormError(null);
     setEditingCompany(c);
     setCompanyNameEn(c.companyNameEn || '');
     setCompanyNameJp(c.companyNameJp || '');
@@ -174,28 +178,29 @@ export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!companyNameEn.trim()) {
-      alert('Company Name (English) is ');
+      setFormError('Company Name (English) is required.');
       return;
     }
     if (!companyNameJp.trim()) {
-      alert('Company Name (Japanese) is ');
+      setFormError('Company Name (Japanese) is required.');
       return;
     }
     if (!contactPersonEn.trim()) {
-      alert('Contact Person (English) is ');
+      setFormError('Contact Person (English) is required.');
       return;
     }
     if (!contactPersonJp.trim()) {
-      alert('Contact Person (Japanese) is ');
+      setFormError('Contact Person (Japanese) is required.');
       return;
     }
     if (!phoneNumber.trim()) {
-      alert('Phone Number is ');
+      setFormError('Phone Number is required.');
       return;
     }
     if (!fax.trim()) {
-      alert('Fax is ');
+      setFormError('Fax is required.');
       return;
     }
 
@@ -295,7 +300,7 @@ export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Trucking_Companies');
-    XLSX.writeFile(wb, `Trucking_Companies_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Trucking_Companies_${getLocalTodayYmd()}.xlsx`);
   };
 
   return (
@@ -519,6 +524,11 @@ export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
             </div>
 
             <form onSubmit={handleSave} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              {formError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold">
+                  {formError}
+                </div>
+              )}
               {/* Bilingual Company Names */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -838,7 +848,7 @@ export const TruckingCompanies: React.FC<TruckingCompaniesProps> = ({
               <div className="text-right flex flex-col items-end">
                 <JapaneseSeal text="陸送証" size="md" />
                 <span className="text-[10px] text-slate-500 font-mono mt-1">
-                  ISSUED: {new Date().toISOString().slice(0, 10)}
+                  ISSUED: {getLocalTodayYmd()}
                 </span>
               </div>
             </div>

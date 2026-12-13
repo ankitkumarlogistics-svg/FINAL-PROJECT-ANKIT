@@ -369,7 +369,8 @@ export const downloadPaginatedBlocksAsPdf = async ({
     }
 
     const totalPages = pdf.getNumberOfPages();
-    const generatedStamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const now = new Date();
+    const generatedStamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     for (let page = 1; page <= totalPages; page++) {
       pdf.setPage(page);
       pdf.setDrawColor(203, 213, 225);

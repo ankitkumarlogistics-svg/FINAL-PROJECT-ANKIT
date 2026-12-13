@@ -6,9 +6,11 @@ import {
   BookingConfirmation,
 } from '../types';
 import {
+  addDaysToLocalYmd,
   computeCustomerInvoiceFinance,
   computeInvoiceProfitLoss,
   formatInvoiceAmount,
+  getLocalTodayYmd,
   roundUsd,
 } from '../utils/interconnection';
 import { downloadPaginatedBlocksAsPdf, printElement } from '../utils/pdfExport';
@@ -69,11 +71,10 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       : 'ALL'
   );
   const [fromDate, setFromDate] = useState<string>(() => {
-    const d = new Date();
-    d.setDate(1);
-    return d.toISOString().slice(0, 10);
+    const today = getLocalTodayYmd();
+    return `${today.slice(0, 7)}-01`;
   });
-  const [toDate, setToDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [toDate, setToDate] = useState<string>(() => getLocalTodayYmd());
   const [teamNote, setTeamNote] = useState<string>('');
 
   // Report Sections Toggle
@@ -114,12 +115,11 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       return filteredInvoices;
     }
     if (scope === 'THIS_MONTH') {
-      const now = new Date();
-      const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const prefix = getLocalTodayYmd().slice(0, 7);
       return invoices.filter((inv) => (inv.date || '').startsWith(prefix));
     }
     if (scope === 'LAST_30_DAYS') {
-      const cutoff = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+      const cutoff = addDaysToLocalYmd(-30);
       return invoices.filter((inv) => (inv.date || '') >= cutoff);
     }
     if (scope === 'CUSTOM') {
@@ -151,6 +151,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
 
     let totalReceivedJpy = 0;
     let totalOutstandingJpy = 0;
+    let totalExcessJpy = 0;
     let overdueBalanceJpy = 0;
     let approachingBalanceJpy = 0;
     let upcomingSafeBalanceJpy = 0;
@@ -163,6 +164,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
     let totalLossUsd = 0;
     let totalReceivedUsd = 0;
     let totalOutstandingUsd = 0;
+    let totalExcessUsd = 0;
     let overdueBalanceUsd = 0;
     let approachingBalanceUsd = 0;
     let upcomingSafeBalanceUsd = 0;
@@ -201,9 +203,11 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       if (finance.isUsdInvoice) {
         totalReceivedUsd += finance.receivedUsd;
         totalOutstandingUsd += finance.outstandingUsd;
+        totalExcessUsd += finance.excessUsd;
       } else {
         totalReceivedJpy += finance.receivedJpy;
         totalOutstandingJpy += finance.outstandingJpy;
+        totalExcessJpy += finance.excessJpy;
       }
 
       if (finance.outstandingAmount > 0) {
@@ -234,9 +238,9 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
         : 0;
     const collectionRatePct =
       totalSellingJpy > 0
-        ? Math.round((totalReceivedJpy / totalSellingJpy) * 1000) / 10
+        ? Math.min(100, Math.round((totalReceivedJpy / totalSellingJpy) * 1000) / 10)
         : totalSellingUsd > 0
-        ? Math.round((totalReceivedUsd / totalSellingUsd) * 1000) / 10
+        ? Math.min(100, Math.round((totalReceivedUsd / totalSellingUsd) * 1000) / 10)
         : 0;
 
     // 1. Overdue & Urgent Approaching Due List (strictly Overdue first, then Approaching <= 5 days)
@@ -319,6 +323,8 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       costedCount,
       totalReceivedJpy,
       totalReceivedUsd: roundUsd(totalReceivedUsd),
+      totalExcessJpy,
+      totalExcessUsd: roundUsd(totalExcessUsd),
       collectionRatePct,
       totalOutstandingJpy,
       totalOutstandingUsd: roundUsd(totalOutstandingUsd),
@@ -348,7 +354,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
       : scope === 'CURRENT_FILTER'
       ? `Filtered Selection (${scopedInvoices.length})`
       : scope === 'THIS_MONTH'
-      ? `Current Month (${new Date().toISOString().slice(0, 7)})`
+      ? `Current Month (${getLocalTodayYmd().slice(0, 7)})`
       : scope === 'LAST_30_DAYS'
       ? 'Last 30 Days'
       : `Custom Range (${fromDate || 'Start'} to ${toDate || 'Today'})`;
@@ -363,7 +369,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
     try {
       setIsDownloading(true);
       await new Promise((r) => setTimeout(r, 80));
-      const todayStamp = new Date().toISOString().slice(0, 10);
+      const todayStamp = getLocalTodayYmd();
       await downloadPaginatedBlocksAsPdf({
         container: reportContainerRef.current,
         filename: `Team_ProfitLoss_Payments_Report_${todayStamp}.pdf`,
@@ -595,7 +601,7 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                       Internal Management &amp; Team Briefing
                     </div>
                     <div className="font-mono font-semibold text-slate-800 pt-0.5">
-                      Date: {new Date().toISOString().slice(0, 10)}
+                      Date: {getLocalTodayYmd()}
                     </div>
                     <div>Scope: <strong className="text-slate-900">{scopeLabel}</strong></div>
                     <div>Prepared By: <strong className="text-slate-900">{preparedByName}</strong></div>
@@ -763,6 +769,12 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                     <div className="text-[9.5px] font-semibold text-emerald-800 mt-0.5">
                       {analytics.receivedRows.length} paid/partial · {analytics.collectionRatePct}% collected
                     </div>
+                    {(analytics.totalExcessJpy > 0 || analytics.totalExcessUsd > 0) && (
+                      <div className="text-[9px] font-mono font-bold text-teal-800 mt-0.5">
+                        Excess Credit: +¥{analytics.totalExcessJpy.toLocaleString()}
+                        {analytics.totalExcessUsd > 0 && ` + ${formatInvoiceAmount(analytics.totalExcessUsd, 'USD')}`}
+                      </div>
+                    )}
                   </div>
 
                   <div
@@ -1038,20 +1050,30 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                   <td className="p-1.5 border-r border-emerald-100">
                                     {txList.length > 0 ? (
                                       <div className="space-y-0.5">
-                                        {txList.map((tx) => (
-                                          <div key={tx.id} className="text-[9px] leading-tight">
-                                            <strong className="font-mono text-slate-800">{tx.date}</strong>:{' '}
-                                            <span className="font-mono font-bold text-emerald-800">
-                                              {typeof tx.amountUsd === 'number' && tx.amountUsd > 0
-                                                ? formatInvoiceAmount(tx.amountUsd, 'USD')
-                                                : `¥${tx.amountJpy.toLocaleString()}`}
-                                            </span>{' '}
-                                            <span className="text-slate-500">
-                                              {tx.method || ''}
-                                              {tx.reference ? ` (${tx.reference})` : ''}
-                                            </span>
-                                          </div>
-                                        ))}
+                                        {txList.map((tx) => {
+                                          const isUsdTx = typeof tx.amountUsd === 'number' && tx.amountUsd !== 0;
+                                          const rawAmt = isUsdTx ? tx.amountUsd || 0 : tx.amountJpy;
+                                          const isNegative = rawAmt < 0 || tx.kind === 'REFUND';
+                                          return (
+                                            <div key={tx.id} className="text-[9px] leading-tight">
+                                              <strong className="font-mono text-slate-800">{tx.date}</strong>:{' '}
+                                              <span
+                                                className={`font-mono font-bold ${
+                                                  isNegative ? 'text-amber-800' : 'text-emerald-800'
+                                                }`}
+                                              >
+                                                {rawAmt < 0 ? '-' : ''}
+                                                {isUsdTx
+                                                  ? formatInvoiceAmount(Math.abs(rawAmt), 'USD')
+                                                  : `¥${Math.abs(rawAmt).toLocaleString()}`}
+                                              </span>{' '}
+                                              <span className="text-slate-500">
+                                                {tx.method || ''}
+                                                {tx.reference ? ` (${tx.reference})` : ''}
+                                              </span>
+                                            </div>
+                                          );
+                                        })}
                                       </div>
                                     ) : (
                                       <div className="text-[9.5px] text-slate-700 font-mono">
@@ -1069,17 +1091,25 @@ export const TeamFinanceReportModal: React.FC<TeamFinanceReportModalProps> = ({
                                     {formatInvoiceAmount(finance.receivedAmount, finance.currency)}
                                   </td>
                                   <td className="p-1.5 text-right">
-                                    <div className="font-mono font-semibold text-slate-700 tabular-nums">
-                                      {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
-                                    </div>
+                                    {finance.hasExcessCredit ? (
+                                      <div className="font-mono font-bold text-teal-800 tabular-nums">
+                                        +{formatInvoiceAmount(finance.excessAmount, finance.currency)} Credit
+                                      </div>
+                                    ) : (
+                                      <div className="font-mono font-semibold text-slate-700 tabular-nums">
+                                        {formatInvoiceAmount(finance.outstandingAmount, finance.currency)}
+                                      </div>
+                                    )}
                                     <span
                                       className={`inline-block px-1.5 py-0.2 rounded text-[8.5px] font-bold uppercase ${
-                                        finance.displayStatus === 'Paid'
+                                        finance.hasExcessCredit
+                                          ? 'bg-teal-100 text-teal-900'
+                                          : finance.displayStatus === 'Paid'
                                           ? 'bg-emerald-100 text-emerald-800'
                                           : 'bg-sky-100 text-sky-800'
                                       }`}
                                     >
-                                      {finance.displayStatus}
+                                      {finance.hasExcessCredit ? 'Paid + Credit' : finance.displayStatus}
                                     </span>
                                   </td>
                                 </tr>

@@ -14,6 +14,7 @@ import {
   computeOverallProfitLossSummary,
   formatInvoiceAmount,
   formatInvoiceCreatedDateTime,
+  getLocalTodayYmd,
   isUsdOnlyInvoice,
 } from './interconnection';
 
@@ -152,6 +153,7 @@ export const exportAllRecordsToExcel = (
       'Grand Total': fin.totalAmount,
       'Amount Received': fin.receivedAmount,
       'Outstanding Balance': fin.outstandingAmount,
+      'Excess / Advance Credit': fin.excessAmount,
       'Remarks': inv.remarks,
       'Created At': formatInvoiceCreatedDateTime(inv.createdAt) || inv.createdAt,
     };
@@ -222,6 +224,7 @@ export const exportAllRecordsToExcel = (
     { Metric: 'Overall Net Profit / Loss (JPY)', Value: `¥${pl.netProfitLossJpy.toLocaleString()}` },
     { Metric: 'Customer Collected (JPY)', Value: `¥${pl.collectedCustomerJpy.toLocaleString()}` },
     { Metric: 'Pending Customer Payments (JPY)', Value: `¥${pl.pendingCustomerJpy.toLocaleString()}` },
+    { Metric: 'Customer Excess / Advance Credit (JPY)', Value: `¥${pl.excessCustomerJpy.toLocaleString()}` },
     ...(pl.usdInvoiceCount > 0
       ? [
           { Metric: 'USD-Only Invoices Count', Value: pl.usdInvoiceCount },
@@ -231,6 +234,7 @@ export const exportAllRecordsToExcel = (
           { Metric: 'Overall Net Profit / Loss (USD)', Value: formatInvoiceAmount(pl.netProfitLossUsd, 'USD') },
           { Metric: 'Customer Collected (USD)', Value: formatInvoiceAmount(pl.collectedCustomerUsd, 'USD') },
           { Metric: 'Pending Customer Payments (USD)', Value: formatInvoiceAmount(pl.pendingCustomerUsd, 'USD') },
+          { Metric: 'Customer Excess / Advance Credit (USD)', Value: formatInvoiceAmount(pl.excessCustomerUsd, 'USD') },
         ]
       : []),
     { Metric: 'Report Generated At', Value: new Date().toLocaleString() },
@@ -239,7 +243,7 @@ export const exportAllRecordsToExcel = (
   wsSummary['!cols'] = [{ wch: 36 }, { wch: 25 }];
   XLSX.utils.book_append_sheet(wb, wsSummary, 'Summary Overview');
 
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Freight_Logistics_Records_${dateStr}.xlsx`);
 };
 
@@ -265,7 +269,7 @@ export const exportQuotationsToExcel = (quotations: Quotation[]): void => {
   }));
   const ws = XLSX.utils.json_to_sheet(data);
   XLSX.utils.book_append_sheet(wb, ws, 'Freight Quotations');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Freight_Quotations_${dateStr}.xlsx`);
 };
 
@@ -305,7 +309,7 @@ export const exportBookingsToExcel = (bookings: BookingConfirmation[]): void => 
   }));
   const ws = XLSX.utils.json_to_sheet(bookingsData);
   XLSX.utils.book_append_sheet(wb, ws, 'Bookings');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Bookings_${dateStr}.xlsx`);
 };
 
@@ -338,12 +342,13 @@ export const exportInvoicesToExcel = (invoices: FreightInvoice[]): void => {
       'Grand Total': fin.totalAmount,
       'Amount Received': fin.receivedAmount,
       'Outstanding Balance': fin.outstandingAmount,
+      'Excess / Advance Credit': fin.excessAmount,
       'Remarks': inv.remarks,
     };
   });
   const ws = XLSX.utils.json_to_sheet(invoicesData);
   XLSX.utils.book_append_sheet(wb, ws, 'Invoices');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Invoices_${dateStr}.xlsx`);
 };
 
@@ -396,7 +401,7 @@ export const exportDedicatedKycRecordsToExcel = (kycRecords: KycRecord[]): void 
   }));
   const ws = XLSX.utils.json_to_sheet(kycData);
   XLSX.utils.book_append_sheet(wb, ws, 'KYC Registry');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Yokohama_KYC_Registry_${dateStr}.xlsx`);
 };
 
@@ -424,7 +429,7 @@ export const exportKycToExcel = (bookings: BookingConfirmation[]): void => {
     { wch: 14 }, { wch: 20 }, { wch: 35 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'KYC Verification Records');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Yokohama_KYC_Verification_${dateStr}.xlsx`);
 };
 
@@ -447,7 +452,7 @@ export const exportCustomSiToExcel = (
   }));
   const ws = XLSX.utils.json_to_sheet(data);
   XLSX.utils.book_append_sheet(wb, ws, 'Custom & SI');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Yokohama_Custom_SI_${dateStr}.xlsx`);
 };
 
@@ -475,7 +480,7 @@ export const exportDrayagesToExcel = (drayages: DrayageRecord[]): void => {
   }));
   const ws = XLSX.utils.json_to_sheet(data);
   XLSX.utils.book_append_sheet(wb, ws, 'Drayage');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Yokohama_Drayage_${dateStr}.xlsx`);
 };
 
@@ -499,6 +504,6 @@ export const exportSalariesToExcel = (salaries: SalaryRecord[]): void => {
   }));
   const ws = XLSX.utils.json_to_sheet(data);
   XLSX.utils.book_append_sheet(wb, ws, 'Salaries');
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = getLocalTodayYmd();
   XLSX.writeFile(wb, `Yokohama_Salaries_${dateStr}.xlsx`);
 };

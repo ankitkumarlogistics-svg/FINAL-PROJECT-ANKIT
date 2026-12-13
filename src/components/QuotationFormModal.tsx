@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_QUOTATION_TERMS,
   formatTermsListToText,
+  getLocalTodayYmd,
   getQuotationTermsArray,
 } from '../utils/interconnection';
 import { UnsavedChangesDialog } from './UnsavedChangesDialog';
@@ -46,7 +47,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
 }) => {
   const [formData, setFormData] = useState<Partial<Quotation>>({
     quotationNo: '',
-    date: new Date().toISOString().slice(0, 10),
+    date: getLocalTodayYmd(),
     validUntil: '',
     status: 'DRAFT',
     portFrom: '',
@@ -114,7 +115,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
       const rnd = Math.floor(1000 + Math.random() * 9000);
       setFormData({
         quotationNo: `QT-2026-${rnd}`,
-        date: new Date().toISOString().slice(0, 10),
+        date: getLocalTodayYmd(),
         validUntil: '',
         status: 'DRAFT',
         portFrom: '',
@@ -210,7 +211,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
           {
             id: `qh-${Date.now()}`,
             status: nextStatus,
-            date: new Date().toISOString().slice(0, 10),
+            date: getLocalTodayYmd(),
             note: initialData ? `Status updated to ${nextStatus}` : 'Standalone freight quotation created',
           },
         ]
@@ -221,7 +222,7 @@ export const QuotationFormModal: React.FC<QuotationFormModalProps> = ({
       id: initialData?.id || `quo-${Date.now()}`,
       quotationNo:
         formData.quotationNo?.trim() || `QT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
-      date: formData.date || now.slice(0, 10),
+      date: formData.date || getLocalTodayYmd(),
       validUntil: formData.validUntil || '',
       status: nextStatus,
       quotationMethod: 'REFERENCE',

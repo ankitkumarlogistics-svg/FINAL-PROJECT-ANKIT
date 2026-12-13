@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { downloadElementAsPdf } from '../utils/pdfExport';
+import { getLocalTodayYmd } from '../utils/interconnection';
 import { JapaneseSeal } from './JapaneseSeal';
 
 interface StockManagementProps {
@@ -73,8 +74,10 @@ export const StockManagement: React.FC<StockManagementProps> = ({
   const [yardPosition, setYardPosition] = useState('');
   const [status, setStatus] = useState('IN YARD');
   const [remarks, setRemarks] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
 
   const openAddModal = () => {
+    setFormError(null);
     setEditingStock(null);
     setChassisNumber('');
     setEngineNumber('');
@@ -86,7 +89,7 @@ export const StockManagement: React.FC<StockManagementProps> = ({
     setModel(masters.makeModels[0] || '');
     setPortTo(masters.portNames[0] || 'NAGOYA, JAPAN');
     setDestination(masters.destinations[0] || 'DUBLIN, IRELAND');
-    setYardIn(new Date().toISOString().split('T')[0]);
+    setYardIn(getLocalTodayYmd());
     setYardOut('');
     setYardName('Nagoya Tobishima Yard');
     setYardPosition('');
@@ -96,6 +99,7 @@ export const StockManagement: React.FC<StockManagementProps> = ({
   };
 
   const openEditModal = (item: StockItem) => {
+    setFormError(null);
     setEditingStock(item);
     setChassisNumber(item.chassisNumber || '');
     setEngineNumber(item.engineNumber || '');
@@ -118,24 +122,25 @@ export const StockManagement: React.FC<StockManagementProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!chassisNumber.trim()) {
-      alert('Chassis Number is ');
+      setFormError('Chassis Number is required.');
       return;
     }
     if (!customerCompany.trim()) {
-      alert('Customer Company Name is ');
+      setFormError('Customer Company Name is required.');
       return;
     }
     if (!shipperCompany.trim()) {
-      alert('Shipper Company is ');
+      setFormError('Shipper Company is required.');
       return;
     }
     if (!model.trim()) {
-      alert('Model is ');
+      setFormError('Model is required.');
       return;
     }
     if (!status.trim()) {
-      alert('Status is ');
+      setFormError('Status is required.');
       return;
     }
 
@@ -217,7 +222,7 @@ export const StockManagement: React.FC<StockManagementProps> = ({
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Stock_Inventory');
-    XLSX.writeFile(wb, `Stock_Inventory_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `Stock_Inventory_${getLocalTodayYmd()}.xlsx`);
   };
 
   // Direct PDF Download for Stock Receipt Slip
@@ -486,7 +491,7 @@ export const StockManagement: React.FC<StockManagementProps> = ({
                 VEHICLE YARD RECEIPT & INSPECTION SLIP / 車両保管票
               </div>
               <div className="text-xs font-mono text-slate-500">
-                Issued: {new Date().toISOString().split('T')[0]}
+                Issued: {getLocalTodayYmd()}
               </div>
             </div>
 
@@ -608,6 +613,11 @@ export const StockManagement: React.FC<StockManagementProps> = ({
             </div>
 
             <form onSubmit={handleSave} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+              {formError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold">
+                  {formError}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase mb-1">

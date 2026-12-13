@@ -97,6 +97,9 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
     let approachingBalance = 0;
     let approachingCount = 0;
     let paidInvoiceCount = 0;
+    let totalExcessJpy = 0;
+    let totalExcessUsd = 0;
+    let excessCount = 0;
 
     let usdCount = 0;
     let totalSellingUsd = 0;
@@ -146,10 +149,13 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       if (fin.isUsdInvoice) {
         totalReceivedUsd += fin.receivedUsd;
         totalPendingUsd += fin.outstandingUsd;
+        totalExcessUsd += fin.excessUsd;
       } else {
         totalReceived += fin.receivedJpy;
         totalPending += fin.outstandingJpy;
+        totalExcessJpy += fin.excessJpy;
       }
+      if (fin.hasExcessCredit) excessCount += 1;
       if (fin.receivedAmount > 0) paidInvoiceCount += 1;
 
       if (fin.outstandingAmount > 0) {
@@ -179,9 +185,9 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
         : 0;
     const collectionRatePct =
       totalSelling > 0
-        ? Math.round((totalReceived / totalSelling) * 1000) / 10
+        ? Math.min(100, Math.round((totalReceived / totalSelling) * 1000) / 10)
         : totalSellingUsd > 0
-        ? Math.round((totalReceivedUsd / totalSellingUsd) * 1000) / 10
+        ? Math.min(100, Math.round((totalReceivedUsd / totalSellingUsd) * 1000) / 10)
         : 0;
 
     return {
@@ -197,6 +203,9 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       costedCount,
       totalReceived,
       totalPending,
+      totalExcessJpy,
+      totalExcessUsd: roundUsd(totalExcessUsd),
+      excessCount,
       overdueBalance,
       overdueCount,
       approachingBalance,
@@ -508,6 +517,12 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                   </span>
                 )}
               </div>
+              {plTotals.excessCount > 0 && (
+                <div className="text-[10px] font-mono font-bold text-teal-800 mt-0.5">
+                  Excess Credit: +¥{plTotals.totalExcessJpy.toLocaleString()}
+                  {plTotals.totalExcessUsd > 0 && ` + ${formatInvoiceAmount(plTotals.totalExcessUsd, 'USD')}`} ({plTotals.excessCount})
+                </div>
+              )}
             </div>
             <span className="text-[10.5px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
               {plTotals.collectionRatePct}% ({plTotals.paidInvoiceCount} inv)
@@ -807,11 +822,15 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                         className={`text-[10px] truncate mt-0.5 font-mono font-semibold ${
                           fin.deadlineInfo.isUrgentRed && fin.outstandingAmount > 0
                             ? 'text-rose-700'
+                            : fin.hasExcessCredit
+                            ? 'text-teal-800 font-bold'
                             : 'text-slate-500'
                         }`}
                       >
                         {fin.outstandingAmount > 0
                           ? `Bal: ${formatInvoiceAmount(fin.outstandingAmount, fin.currency)} · ${fin.deadlineInfo.badgeLabel}`
+                          : fin.hasExcessCredit
+                          ? `+${formatInvoiceAmount(fin.excessAmount, fin.currency)} Excess Credit`
                           : `Settled · ${inv.paymentDueDate || '—'}`}
                       </div>
                     </div>
@@ -1049,6 +1068,10 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
                         {fin.outstandingAmount > 0 ? (
                           <div className="text-[10.5px] font-mono font-bold text-rose-700">
                             Bal: {formatInvoiceAmount(fin.outstandingAmount, fin.currency)}
+                          </div>
+                        ) : fin.hasExcessCredit ? (
+                          <div className="text-[10.5px] font-mono font-bold text-teal-800">
+                            +{formatInvoiceAmount(fin.excessAmount, fin.currency)} Credit
                           </div>
                         ) : (
                           <div className="text-[10.5px] font-mono font-semibold text-emerald-700">

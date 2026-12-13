@@ -25,6 +25,7 @@ import {
   computeInvoiceProfitLoss,
   computeOverallProfitLossSummary,
   formatInvoiceCreatedDateTime,
+  getLocalTodayYmd,
   isUsdOnlyInvoice,
 } from '../utils/interconnection';
 
@@ -551,6 +552,7 @@ export function buildAllBackupTabValues(
       'Grand Total',
       'Amount Received',
       'Outstanding Balance',
+      'Excess / Advance Credit',
       'Actual Cost Entered',
       'Actual Shipping Cost',
       'Net Profit / Loss',
@@ -585,6 +587,7 @@ export function buildAllBackupTabValues(
         fin.totalAmount,
         fin.receivedAmount,
         fin.outstandingAmount,
+        fin.excessAmount,
         invPl.hasCostEntered ? 'YES' : 'NO',
         invPl.hasCostEntered ? invPl.actualCostAmount : 0,
         invPl.hasCostEntered ? invPl.netProfitLossAmount : 0,
@@ -944,7 +947,7 @@ export async function createBackupSpreadsheet(
   spreadsheetUrl: string;
   title: string;
 }> {
-  const datePart = new Date().toISOString().slice(0, 10);
+  const datePart = getLocalTodayYmd();
   const title =
     (customTitle || '').trim() ||
     `Yokohama_Logistics_Full_Backup_${datePart}`;

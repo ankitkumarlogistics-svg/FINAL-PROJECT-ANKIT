@@ -1,11 +1,110 @@
 import {
   BookingConfirmation,
+  BookingStatus,
   CustomSiRecord,
   FreightInvoice,
   InvoiceStatus,
   Quotation,
   QuotationCostItem,
 } from '../types';
+
+export function getLocalTodayYmd(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function addDaysToLocalYmd(days: number, baseDate: Date = new Date()): string {
+  const d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate());
+  d.setDate(d.getDate() + days);
+  return getLocalTodayYmd(d);
+}
+
+export interface EtaArrivalInfo {
+  valid: boolean;
+  diffDays: number | null;
+  isPast: boolean;
+  isToday: boolean;
+  isUpcoming: boolean;
+  badgeLabel: string;
+}
+
+export function getEtaArrivalInfo(eta?: string, status?: BookingStatus): EtaArrivalInfo {
+  const trimmed = (eta || '').trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      diffDays: null,
+      isPast: false,
+      isToday: false,
+      isUpcoming: false,
+      badgeLabel: 'ETA Not Set',
+    };
+  }
+  const target = parseLocalDateYmd(trimmed);
+  if (!target) {
+    return {
+      valid: false,
+      diffDays: null,
+      isPast: false,
+      isToday: false,
+      isUpcoming: false,
+      badgeLabel: trimmed,
+    };
+  }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  if (status === 'CANCELLED') {
+    return {
+      valid: true,
+      diffDays,
+      isPast: diffDays < 0,
+      isToday: diffDays === 0,
+      isUpcoming: diffDays > 0,
+      badgeLabel: 'Cancelled',
+    };
+  }
+  if (diffDays < 0) {
+    return {
+      valid: true,
+      diffDays,
+      isPast: true,
+      isToday: false,
+      isUpcoming: false,
+      badgeLabel: `${Math.abs(diffDays)}d Ago`,
+    };
+  }
+  if (diffDays === 0) {
+    return {
+      valid: true,
+      diffDays: 0,
+      isPast: false,
+      isToday: true,
+      isUpcoming: false,
+      badgeLabel: 'Arriving Today',
+    };
+  }
+  if (diffDays === 1) {
+    return {
+      valid: true,
+      diffDays: 1,
+      isPast: false,
+      isToday: false,
+      isUpcoming: true,
+      badgeLabel: 'Tomorrow (1d)',
+    };
+  }
+  return {
+    valid: true,
+    diffDays,
+    isPast: false,
+    isToday: false,
+    isUpcoming: true,
+    badgeLabel: `In ${diffDays}d`,
+  };
+}
 
 export const DEFAULT_QUOTATION_TERMS: string[] = [
   'This is a provisional quotation based on the above-mentioned spot rates.',
@@ -219,12 +318,16 @@ export interface CustomerInvoiceFinance {
   totalAmount: number;
   receivedAmount: number;
   outstandingAmount: number;
+  excessAmount: number;
+  hasExcessCredit: boolean;
   totalJpy: number;
   receivedJpy: number;
   outstandingJpy: number;
+  excessJpy: number;
   totalUsd: number;
   receivedUsd: number;
   outstandingUsd: number;
+  excessUsd: number;
   displayStatus: CustomerPaymentDisplayStatus;
   invoiceStatus: InvoiceStatus;
   deadlineInfo: DeadlineInfo;
@@ -244,20 +347,19 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
             return sum + roundUsd(item.unitPrice * qty * (1 + (item.taxRate || 0) / 100));
           }, 0) - (inv.discountUsd || 0);
     const totalAmount = roundUsd(Math.max(0, rawTotalUsd));
-    let receivedAmount =
+    const receivedAmount =
       typeof inv.amountReceivedUsd === 'number'
         ? roundUsd(Math.max(0, inv.amountReceivedUsd))
         : inv.status === 'PAID'
         ? totalAmount
         : 0;
 
-    if (receivedAmount > totalAmount && totalAmount > 0) {
-      receivedAmount = totalAmount;
-    }
-
     const outstandingAmount = roundUsd(Math.max(0, totalAmount - receivedAmount));
+    const excessAmount = roundUsd(Math.max(0, receivedAmount - totalAmount));
+    const hasExcessCredit = excessAmount > 0.005;
     const isPaid =
       (totalAmount > 0 && outstandingAmount <= 0.005) ||
+      (totalAmount === 0 && excessAmount > 0) ||
       (inv.status === 'PAID' && receivedAmount >= totalAmount);
     const deadlineInfo = getDeadlineInfo(inv.paymentDueDate, isPaid);
 
@@ -284,12 +386,16 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
       totalAmount,
       receivedAmount,
       outstandingAmount,
+      excessAmount,
+      hasExcessCredit,
       totalJpy: 0,
       receivedJpy: 0,
       outstandingJpy: 0,
+      excessJpy: 0,
       totalUsd: totalAmount,
       receivedUsd: receivedAmount,
       outstandingUsd: outstandingAmount,
+      excessUsd: excessAmount,
       displayStatus,
       invoiceStatus,
       deadlineInfo,
@@ -302,20 +408,20 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
     (inv.grandTotalJpy > 0 || fallbackJpy.grandTotalJpy === 0)
       ? Math.max(0, Math.round(inv.grandTotalJpy))
       : fallbackJpy.grandTotalJpy;
-  let receivedJpy =
+  const receivedJpy =
     typeof inv.amountReceivedJpy === 'number'
       ? Math.max(0, Math.round(inv.amountReceivedJpy))
       : inv.status === 'PAID'
       ? totalJpy
       : 0;
 
-  if (receivedJpy > totalJpy && totalJpy > 0) {
-    receivedJpy = totalJpy;
-  }
-
   const outstandingJpy = Math.max(0, totalJpy - receivedJpy);
+  const excessJpy = Math.max(0, receivedJpy - totalJpy);
+  const hasExcessCredit = excessJpy > 0;
   const isPaid =
-    (totalJpy > 0 && outstandingJpy === 0) || (inv.status === 'PAID' && receivedJpy >= totalJpy);
+    (totalJpy > 0 && outstandingJpy === 0) ||
+    (totalJpy === 0 && excessJpy > 0) ||
+    (inv.status === 'PAID' && receivedJpy >= totalJpy);
   const deadlineInfo = getDeadlineInfo(inv.paymentDueDate, isPaid);
 
   let displayStatus: CustomerPaymentDisplayStatus = 'Pending';
@@ -341,12 +447,16 @@ export function computeCustomerInvoiceFinance(inv: FreightInvoice): CustomerInvo
     totalAmount: totalJpy,
     receivedAmount: receivedJpy,
     outstandingAmount: outstandingJpy,
+    excessAmount: excessJpy,
+    hasExcessCredit,
     totalJpy,
     receivedJpy,
     outstandingJpy,
+    excessJpy,
     totalUsd: 0,
     receivedUsd: 0,
     outstandingUsd: 0,
+    excessUsd: 0,
     displayStatus,
     invoiceStatus,
     deadlineInfo,
@@ -555,12 +665,14 @@ export interface OverallProfitLossSummary {
   netProfitLossUsd: number;
   pendingCustomerUsd: number;
   collectedCustomerUsd: number;
+  excessCustomerUsd: number;
   confirmedShipmentsCount: number;
   costEnteredCount: number;
   missingCostCount: number;
   standaloneQuotesCount: number;
   pendingCustomerJpy: number;
   collectedCustomerJpy: number;
+  excessCustomerJpy: number;
   urgentCustomerCount: number;
 }
 
@@ -589,8 +701,10 @@ export function computeOverallProfitLossSummary(
 
   let pendingCustomerJpy = 0;
   let collectedCustomerJpy = 0;
+  let excessCustomerJpy = 0;
   let pendingCustomerUsd = 0;
   let collectedCustomerUsd = 0;
+  let excessCustomerUsd = 0;
   let urgentCustomerCount = 0;
 
   invoices.forEach((inv) => {
@@ -627,9 +741,11 @@ export function computeOverallProfitLossSummary(
     if (fin.isUsdInvoice) {
       pendingCustomerUsd += fin.outstandingUsd;
       collectedCustomerUsd += fin.receivedUsd;
+      excessCustomerUsd += fin.excessUsd;
     } else {
       pendingCustomerJpy += fin.outstandingJpy;
       collectedCustomerJpy += fin.receivedJpy;
+      excessCustomerJpy += fin.excessJpy;
     }
     if (fin.deadlineInfo.isUrgentRed && fin.outstandingAmount > 0) {
       urgentCustomerCount += 1;
@@ -666,12 +782,14 @@ export function computeOverallProfitLossSummary(
     netProfitLossUsd,
     pendingCustomerUsd: roundUsd(pendingCustomerUsd),
     collectedCustomerUsd: roundUsd(collectedCustomerUsd),
+    excessCustomerUsd: roundUsd(excessCustomerUsd),
     confirmedShipmentsCount: invoices.length,
     costEnteredCount,
     missingCostCount: Math.max(0, invoices.length - costEnteredCount),
     standaloneQuotesCount: quotations.length,
     pendingCustomerJpy,
     collectedCustomerJpy,
+    excessCustomerJpy,
     urgentCustomerCount,
   };
 }

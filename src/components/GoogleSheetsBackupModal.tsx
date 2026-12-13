@@ -4,7 +4,7 @@ import {
   FullBackupDataset,
   GoogleSheetsBackupConfig,
 } from '../services/googleSheetsBackup';
-import { formatInvoiceCreatedDateTime } from '../utils/interconnection';
+import { formatInvoiceCreatedDateTime, getLocalTodayYmd } from '../utils/interconnection';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -70,7 +70,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
   onDisableAutoBackup,
 }) => {
   const [newSheetTitle, setNewSheetTitle] = useState(
-    `Yokohama_Logistics_Full_Backup_${new Date().toISOString().slice(0, 10)}`
+    `Yokohama_Logistics_Full_Backup_${getLocalTodayYmd()}`
   );
   const [existingSheetInput, setExistingSheetInput] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -107,7 +107,7 @@ export const GoogleSheetsBackupModal: React.FC<GoogleSheetsBackupModalProps> = (
     setLocalError(null);
     const title =
       newSheetTitle.trim() ||
-      `Yokohama_Logistics_Full_Backup_${new Date().toISOString().slice(0, 10)}`;
+      `Yokohama_Logistics_Full_Backup_${getLocalTodayYmd()}`;
     setConfirmAction({
       type: 'CREATE_SHEET',
       title: 'Create New Backup Google Sheet?',
