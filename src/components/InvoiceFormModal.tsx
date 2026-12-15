@@ -6,6 +6,7 @@ import {
   BookingConfirmation,
   QuotationCostItem,
   Customer,
+  DrayageRecord,
 } from '../types';
 import {
   computeCostItemJpy,
@@ -37,6 +38,7 @@ interface InvoiceFormModalProps {
   availableBookings?: BookingConfirmation[];
   customers?: Customer[];
   prefillFromBooking?: BookingConfirmation | null;
+  prefillFromDrayages?: DrayageRecord[] | null;
   initialFocusSection?: 'billing' | 'costing';
   canViewProfitLoss?: boolean;
   canEditCosting?: boolean;
@@ -111,6 +113,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
   availableBookings = [],
   customers = [],
   prefillFromBooking,
+  prefillFromDrayages,
   initialFocusSection = 'billing',
   canViewProfitLoss = true,
   canEditCosting = true,
@@ -343,6 +346,8 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       setDirectActualCostUsd(
         existingCostItems.length === 0 ? roundUsd(Math.max(0, initialData.actualShippingCostUsd || 0)) : 0
       );
+    } else if (prefillFromDrayages && prefillFromDrayages.length > 0) {
+      applyDrayagesData(prefillFromDrayages);
     } else if (prefillFromBooking) {
       applyBookingData(prefillFromBooking, true);
       setActualCostItems([]);
@@ -406,7 +411,7 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
       setDirectActualCostJpy(0);
       setDirectActualCostUsd(0);
     }
-  }, [initialData, prefillFromBooking, isOpen]);
+  }, [initialData, prefillFromBooking, prefillFromDrayages, isOpen]);
 
   useEffect(() => {
     if (!isOpen || initialFocusSection !== 'costing') return;
@@ -581,6 +586,186 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
         },
       ]);
     }
+  };
+
+  const applyDrayagesData = (drayageRecords: DrayageRecord[]) => {
+    if (!drayageRecords || drayageRecords.length === 0) return;
+    const first = drayageRecords[0];
+    const today = getLocalIsoDate();
+    const randomNum = Math.floor(100000 + Math.random() * 900000);
+    setIsDueDateManual(false);
+
+    const matchedCustomer =
+      customers.find((c) => first.linkedCustomerId && c.id === first.linkedCustomerId) ||
+      customers.find(
+        (c) => c.name.trim().toLowerCase() === first.customerCompany.trim().toLowerCase()
+      );
+
+    const matchedBooking =
+      availableBookings.find((b) => first.linkedBookingId && b.id === first.linkedBookingId) ||
+      availableBookings.find(
+        (b) =>
+          first.bookingNo &&
+          b.bookingNumber.trim().toUpperCase() === first.bookingNo.trim().toUpperCase()
+      );
+
+    const containerNumbers = Array.from(
+      new Set(drayageRecords.map((r) => (r.containerNo || '').trim()).filter(Boolean))
+    ).join(', ');
+    const bookingNos = Array.from(
+      new Set(drayageRecords.map((r) => (r.bookingNo || '').trim()).filter(Boolean))
+    ).join(', ');
+
+    const nextRate = 155.0;
+    setExchangeRateInput('155');
+
+    setFormData((prev) => ({
+      ...prev,
+      invoiceNo: `YTL-FI-${randomNum}`,
+      date: today,
+      paymentDueDate: addDaysToDate(today, 5),
+      status: 'UNPAID',
+      customerName: matchedCustomer?.name || first.customerCompany,
+      customerAddress:
+        first.customerAddress ||
+        (matchedCustomer
+          ? [matchedCustomer.addressLine1, matchedCustomer.addressLine2].filter(Boolean).join(', ')
+          : ''),
+      portFrom: first.pickupLocation || matchedBooking?.pol || '',
+      portTo: first.deliveryLocation || matchedBooking?.pod || '',
+      shippingCompany: matchedBooking?.shippingCompany || first.truckingCompany || '',
+      vesselVoyage: matchedBooking
+        ? `${matchedBooking.vessel} ${matchedBooking.voyage}`.trim()
+        : '',
+      etd: matchedBooking?.etd || first.pickupDate || '',
+      eta: matchedBooking?.eta || first.deliveryDate || '',
+      bookingNo: bookingNos || first.bookingNo || '',
+      shipmentNo: matchedBooking?.shipmentNo || '',
+      blNo: matchedBooking?.blNo || '',
+      shipmentMode: `${drayageRecords.length} X ${first.containerSize || "40' HC"} (DRAYAGE)`,
+      freightTerm: matchedBooking?.freightTerm?.includes('COLLECT') ? 'COLLECT' : 'PREPAID',
+      exchangeRate: nextRate,
+      invoiceCurrency: 'JPY',
+      discountJpy: 0,
+      discountUsd: 0,
+      subTotalUsd: 0,
+      grandTotalUsd: 0,
+      amountReceivedJpy: 0,
+      amountReceivedUsd: 0,
+      outstandingBalanceUsd: 0,
+      containerCount: drayageRecords.length,
+      containerSize: first.containerSize || "40' HC",
+      containerNumbers,
+      linkedBookingId: matchedBooking?.id || first.linkedBookingId,
+      linkedDrayageIds: drayageRecords.map((r) => r.id),
+      linkedDrayageNos: drayageRecords.map((r) => r.drayageNo),
+      remarks:
+        drayageRecords.length === 1
+          ? `DRAYAGE ORDER: ${first.drayageNo} · HAULER: ${first.truckingCompany || '-'}${first.pickupLocation ? ` · ROUTE: ${first.pickupLocation} -> ${first.deliveryLocation}` : ''}`
+          : `COMBINED DRAYAGE ORDERS: ${drayageRecords.map((r) => r.drayageNo).join(', ')}`,
+    }));
+
+    const nextItems: InvoiceItem[] = [];
+    const nextCosts: QuotationCostItem[] = [];
+
+    drayageRecords.forEach((rec, recIdx) => {
+      const routeTag =
+        rec.pickupLocation || rec.deliveryLocation
+          ? `${rec.pickupLocation || '-'} -> ${rec.deliveryLocation || '-'}`
+          : '';
+      const refTag = [rec.drayageNo, rec.containerNo].filter(Boolean).join(' / ');
+
+      if (rec.sellItems && rec.sellItems.length > 0) {
+        rec.sellItems.forEach((si, sIdx) => {
+          const taxRate = si.taxRate === 10 ? 10 : 0;
+          const unitPrice = Math.max(0, Math.round(si.amountJpy || 0));
+          const lineTotalJpy = Math.round(unitPrice * (1 + taxRate / 100));
+          nextItems.push({
+            id: `item-${Date.now()}-${recIdx}-${sIdx}`,
+            details: 'Drayage',
+            description: `${si.description}${refTag ? ` [${refTag}]` : ''}${sIdx === 0 && routeTag ? ` · ${routeTag}` : ''}`,
+            currency: 'JPY',
+            unitPrice,
+            quantity: 1,
+            taxRate,
+            lineTotalJpy,
+            lineTotalUsd: 0,
+          });
+        });
+      } else {
+        const unitPrice = Math.max(0, Math.round(rec.sellingRateJpy || 0));
+        nextItems.push({
+          id: `item-${Date.now()}-${recIdx}-0`,
+          details: 'Drayage',
+          description: `CONTAINER DRAYAGE${refTag ? ` [${refTag}]` : ''}${routeTag ? ` · ${routeTag}` : ''}`,
+          currency: 'JPY',
+          unitPrice,
+          quantity: 1,
+          taxRate: 0,
+          lineTotalJpy: unitPrice,
+          lineTotalUsd: 0,
+        });
+      }
+
+      if (rec.costItems && rec.costItems.length > 0) {
+        rec.costItems.forEach((ci, cIdx) => {
+          const taxRate = ci.taxRate === 10 ? 10 : 0;
+          const unitCost = Math.max(0, Math.round(ci.amountJpy || 0));
+          if (unitCost <= 0) return;
+          nextCosts.push({
+            id: `aci-${Date.now()}-${recIdx}-${cIdx}`,
+            category: ci.isExtra ? 'Other Extra Cost' : 'Drayage / Inland Trucking',
+            description: `${ci.description}${refTag ? ` [${refTag}]` : ''}`,
+            supplierName: ci.supplierName || rec.truckingCompany || '',
+            currency: 'JPY',
+            exchangeRate: 1,
+            unitCost,
+            quantity: 1,
+            taxRate,
+            lineCostJpy: Math.round(unitCost * (1 + taxRate / 100)),
+            isPenaltyOrExtra: Boolean(ci.isExtra),
+            costDate: rec.pickupDate || rec.date || today,
+          });
+        });
+      } else if ((rec.drayageCostJpy || 0) > 0) {
+        const unitCost = Math.max(0, Math.round(rec.drayageCostJpy || 0));
+        nextCosts.push({
+          id: `aci-${Date.now()}-${recIdx}-0`,
+          category: 'Drayage / Inland Trucking',
+          description: `Hauler Drayage Cost${refTag ? ` [${refTag}]` : ''}`,
+          supplierName: rec.truckingCompany || '',
+          currency: 'JPY',
+          exchangeRate: 1,
+          unitCost,
+          quantity: 1,
+          taxRate: 0,
+          lineCostJpy: unitCost,
+          isPenaltyOrExtra: false,
+          costDate: rec.pickupDate || rec.date || today,
+        });
+      }
+    });
+
+    setItems(
+      nextItems.length > 0
+        ? nextItems
+        : [
+            {
+              id: `item-${Date.now()}-1`,
+              details: 'Drayage',
+              description: 'CONTAINER DRAYAGE CHARGE',
+              currency: 'JPY',
+              unitPrice: 0,
+              quantity: 1,
+              taxRate: 10,
+              lineTotalJpy: 0,
+              lineTotalUsd: 0,
+            },
+          ]
+    );
+    setActualCostItems(nextCosts);
+    setDirectActualCostJpy(0);
+    setDirectActualCostUsd(0);
   };
 
   const handleSyncContainerCharges = (targetCount?: number, targetSize?: string) => {
@@ -1033,6 +1218,14 @@ export const InvoiceFormModal: React.FC<InvoiceFormModalProps> = ({
             <div className="text-[10.5px] text-sky-800/80 font-medium">
               Optional quick import by Booking No — or fill fields manually below for a standalone Freight Invoice.
             </div>
+          </div>
+        )}
+
+        {formData.linkedDrayageNos && formData.linkedDrayageNos.length > 0 && (
+          <div className="px-4 sm:px-6 py-2 bg-emerald-50 border-b border-emerald-200 text-[11px] text-emerald-900 font-semibold flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <span>
+              Linked to Drayage: <span className="font-mono font-bold">{formData.linkedDrayageNos.join(', ')}</span> — Customer billing &amp; hauler cost items carried over automatically.
+            </span>
           </div>
         )}
 

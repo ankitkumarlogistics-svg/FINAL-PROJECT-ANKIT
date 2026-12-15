@@ -195,7 +195,9 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "invoiceNo": { "type": "string", "maxLength": 100 },
-        "status": { "type": "string", "enum": ["UNPAID", "PAID", "PARTIAL", "OVERDUE", "PENDING", "CANCELLED"] }
+        "status": { "type": "string", "enum": ["UNPAID", "PAID", "PARTIAL", "OVERDUE", "PENDING", "CANCELLED"] },
+        "linkedDrayageIds": { "type": "array", "items": { "type": "string", "maxLength": 128 } },
+        "linkedDrayageNos": { "type": "array", "items": { "type": "string", "maxLength": 100 } }
       },
       "required": ["id", "invoiceNo", "status"]
     },
@@ -287,6 +289,10 @@
         "bookingNo": { "type": "string", "maxLength": 100 },
         "customerCompany": { "type": "string", "maxLength": 200 },
         "truckingCompany": { "type": "string", "maxLength": 200 },
+        "drayageCostJpy": { "type": "number" },
+        "sellingRateJpy": { "type": "number" },
+        "linkedInvoiceId": { "type": "string", "maxLength": 128 },
+        "linkedInvoiceNo": { "type": "string", "maxLength": 100 },
         "status": { "type": "string", "enum": ["SCHEDULED", "DISPATCHED", "IN_CY", "COMPLETED", "CANCELLED"] }
       },
       "required": ["id", "drayageNo", "status"]

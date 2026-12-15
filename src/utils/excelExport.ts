@@ -458,26 +458,34 @@ export const exportCustomSiToExcel = (
 
 export const exportDrayagesToExcel = (drayages: DrayageRecord[]): void => {
   const wb = XLSX.utils.book_new();
-  const data = drayages.map((d) => ({
-    'Drayage No': d.drayageNo,
-    'Date': d.date,
-    'Booking No': d.bookingNo,
-    'Customer': d.customerCompany,
-    'Trucking Company': d.truckingCompany,
-    'Container No': d.containerNo,
-    'Size': d.containerSize,
-    'Pickup Location': d.pickupLocation,
-    'Delivery Location (CY)': d.deliveryLocation,
-    'Pickup Date': d.pickupDate,
-    'Delivery Date': d.deliveryDate,
-    'CY Cut Date': d.cyCutDate,
-    'Drayage Cost (JPY)': d.drayageCostJpy,
-    'Selling Rate (JPY)': d.sellingRateJpy,
-    'Margin (JPY)': (d.sellingRateJpy || 0) - (d.drayageCostJpy || 0),
-    'Status': d.status,
-    'Driver Contact': d.driverContact || '',
-    'Remarks': d.remarks || '',
-  }));
+  const data = drayages.map((d) => {
+    const cost = d.drayageCostJpy || 0;
+    const sell = d.sellingRateJpy || 0;
+    const pl = sell - cost;
+    const marginPct = sell > 0 ? Math.round((pl / sell) * 1000) / 10 : cost > 0 ? -100 : 0;
+    return {
+      'Drayage No': d.drayageNo,
+      'Date': d.date,
+      'Booking No': d.bookingNo,
+      'Customer': d.customerCompany,
+      'Trucking Company': d.truckingCompany,
+      'Container No': d.containerNo,
+      'Size': d.containerSize,
+      'Pickup Location': d.pickupLocation,
+      'Delivery Location (CY)': d.deliveryLocation,
+      'Pickup Date': d.pickupDate,
+      'Delivery Date': d.deliveryDate,
+      'CY Cut Date': d.cyCutDate,
+      'Hauler Cost (JPY)': cost,
+      'Customer Sell (JPY)': sell,
+      'Profit / Loss (JPY)': pl,
+      'Margin %': `${marginPct}%`,
+      'Linked Invoice No': d.linkedInvoiceNo || '',
+      'Status': d.status,
+      'Driver Contact': d.driverContact || '',
+      'Remarks': d.remarks || '',
+    };
+  });
   const ws = XLSX.utils.json_to_sheet(data);
   XLSX.utils.book_append_sheet(wb, ws, 'Drayage');
   const dateStr = getLocalTodayYmd();

@@ -265,6 +265,8 @@ export default function App() {
   );
   const [prefillBookingForInvoice, setPrefillBookingForInvoice] =
     useState<BookingConfirmation | null>(null);
+  const [prefillDrayagesForInvoice, setPrefillDrayagesForInvoice] =
+    useState<DrayageRecord[] | null>(null);
 
   // Quotation modal state when opened from DocumentViewModal
   const [isQuoteExternalOpen, setIsQuoteExternalOpen] = useState(false);
@@ -1400,6 +1402,36 @@ export default function App() {
       }
     }
 
+    // Sync linkedInvoiceId / linkedInvoiceNo back onto linked Drayage orders
+    let nextDrayagesAfterInv = drayages;
+    if (normalized.linkedDrayageIds && normalized.linkedDrayageIds.length > 0) {
+      let drgChanged = false;
+      const syncedDrg = drayages.map((d) => {
+        if (normalized.linkedDrayageIds!.includes(d.id)) {
+          if (d.linkedInvoiceId !== normalized.id || d.linkedInvoiceNo !== normalized.invoiceNo) {
+            drgChanged = true;
+            const patched: DrayageRecord = stampAuditFields(
+              {
+                ...d,
+                linkedInvoiceId: normalized.id,
+                linkedInvoiceNo: normalized.invoiceNo,
+                updatedAt: now,
+              },
+              d
+            );
+            saveDrayageToCloud(patched).catch(console.error);
+            return patched;
+          }
+        }
+        return d;
+      });
+      if (drgChanged) {
+        nextDrayagesAfterInv = syncedDrg;
+        setDrayages(syncedDrg);
+        saveDrayages(syncedDrg);
+      }
+    }
+
     const prevHistoryLen = existingInv?.paymentHistory?.length || 0;
     const nextHistoryLen = normalized.paymentHistory?.length || 0;
     const isNewPayment = exists && nextHistoryLen > prevHistoryLen;
@@ -1451,7 +1483,7 @@ export default function App() {
       normalized.invoiceNo,
       summaryText,
       normalized,
-      { invoices: updated, bookings: nextBookingsAfterInv },
+      { invoices: updated, bookings: nextBookingsAfterInv, drayages: nextDrayagesAfterInv },
       { action: activityAction, recordId: normalized.id }
     );
   };
@@ -1462,13 +1494,39 @@ export default function App() {
     setInvoices(updated);
     saveInvoices(updated);
     deleteInvoiceFromCloud(id).catch(console.error);
+
+    let nextDrayagesAfterDelete = drayages;
+    let drgChanged = false;
+    const clearedDrg = drayages.map((d) => {
+      if (d.linkedInvoiceId === id || target?.linkedDrayageIds?.includes(d.id)) {
+        drgChanged = true;
+        const patched: DrayageRecord = stampAuditFields(
+          {
+            ...d,
+            linkedInvoiceId: undefined,
+            linkedInvoiceNo: undefined,
+            updatedAt: new Date().toISOString(),
+          },
+          d
+        );
+        saveDrayageToCloud(patched).catch(console.error);
+        return patched;
+      }
+      return d;
+    });
+    if (drgChanged) {
+      nextDrayagesAfterDelete = clearedDrg;
+      setDrayages(clearedDrg);
+      saveDrayages(clearedDrg);
+    }
+
     recordBackupChange(
       'DELETE',
       'Freight Invoices',
       target?.invoiceNo || id,
       `Deleted invoice ${target?.invoiceNo || id} (${target?.customerName || ''})`,
       target || { id },
-      { invoices: updated },
+      { invoices: updated, drayages: nextDrayagesAfterDelete },
       { recordId: id }
     );
   };
@@ -1576,6 +1634,7 @@ export default function App() {
     setEditingInvoice(invoice);
     setInvoiceModalFocusSection('billing');
     setPrefillBookingForInvoice(null);
+    setPrefillDrayagesForInvoice(null);
     setIsInvoiceModalOpen(true);
   };
 
@@ -1583,13 +1642,23 @@ export default function App() {
     setEditingInvoice(invoice);
     setInvoiceModalFocusSection('costing');
     setPrefillBookingForInvoice(null);
+    setPrefillDrayagesForInvoice(null);
     setIsInvoiceModalOpen(true);
   };
 
   const handleConvertToInvoice = (booking: BookingConfirmation) => {
     setEditingInvoice(null);
     setInvoiceModalFocusSection('billing');
+    setPrefillDrayagesForInvoice(null);
     setPrefillBookingForInvoice(booking);
+    setIsInvoiceModalOpen(true);
+  };
+
+  const handleCreateInvoiceFromDrayages = (records: DrayageRecord[]) => {
+    setEditingInvoice(null);
+    setInvoiceModalFocusSection('billing');
+    setPrefillBookingForInvoice(null);
+    setPrefillDrayagesForInvoice(records);
     setIsInvoiceModalOpen(true);
   };
 
@@ -2492,10 +2561,15 @@ export default function App() {
             drayages={drayages}
             bookings={bookings}
             truckingCompanies={truckingCompanies}
+            customers={customers}
+            invoices={invoices}
             company={company}
             canExportExcel={effectivePerms.canExportExcel}
+            canViewProfitLoss={effectivePerms.viewProfitLoss}
             onSaveDrayage={handleSaveDrayage}
             onDeleteDrayage={handleDeleteDrayage}
+            onCreateInvoiceFromDrayages={handleCreateInvoiceFromDrayages}
+            onViewInvoice={handleViewInvoice}
           />
         )}
 
@@ -2543,6 +2617,7 @@ export default function App() {
                   setEditingInvoice(null);
                   setInvoiceModalFocusSection('billing');
                   setPrefillBookingForInvoice(null);
+                  setPrefillDrayagesForInvoice(null);
                   setIsInvoiceModalOpen(true);
                 }}
                 className="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-4 py-2.5 sm:py-2 text-xs font-semibold text-white bg-sky-700 hover:bg-sky-800 rounded-xl sm:rounded-lg flex items-center justify-center gap-1.5 shadow-xs shrink-0"
@@ -2576,6 +2651,7 @@ export default function App() {
                 setEditingInvoice(null);
                 setInvoiceModalFocusSection('billing');
                 setPrefillBookingForInvoice(null);
+                setPrefillDrayagesForInvoice(null);
                 setIsInvoiceModalOpen(true);
               }}
             />
@@ -2693,12 +2769,14 @@ export default function App() {
           setEditingInvoice(null);
           setInvoiceModalFocusSection('billing');
           setPrefillBookingForInvoice(null);
+          setPrefillDrayagesForInvoice(null);
         }}
         onSave={handleSaveInvoice}
         initialData={editingInvoice}
         availableBookings={bookings}
         customers={customers}
         prefillFromBooking={prefillBookingForInvoice}
+        prefillFromDrayages={prefillDrayagesForInvoice}
         initialFocusSection={invoiceModalFocusSection}
         canViewProfitLoss={effectivePerms.viewProfitLoss}
         canEditCosting={effectivePerms.editInvoiceCosting}

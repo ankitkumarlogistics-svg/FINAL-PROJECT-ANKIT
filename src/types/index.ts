@@ -358,6 +358,8 @@ export interface FreightInvoice {
   linkedBookingId?: string;
   linkedQuotationId?: string;
   quotationNo?: string;
+  linkedDrayageIds?: string[];
+  linkedDrayageNos?: string[];
   // Internal Accounting Only (never displayed on customer-facing invoice PDF)
   actualCostItems?: QuotationCostItem[];
   actualShippingCostJpy?: number;
@@ -555,13 +557,25 @@ export interface CustomSiRecord {
 
 export type DrayageStatus = 'SCHEDULED' | 'DISPATCHED' | 'IN_CY' | 'COMPLETED' | 'CANCELLED';
 
+export interface DrayageChargeItem {
+  id: string;
+  description: string;
+  amountJpy: number;
+  taxRate: number; // 0 or 10
+  lineTotalJpy: number;
+  supplierName?: string;
+  isExtra?: boolean;
+}
+
 export interface DrayageRecord {
   id: string;
   drayageNo: string;
   date: string;
   linkedBookingId?: string;
   bookingNo: string;
+  linkedCustomerId?: string;
   customerCompany: string;
+  customerAddress?: string;
   truckingCompany: string;
   containerNo: string;
   containerSize: string;
@@ -572,6 +586,14 @@ export interface DrayageRecord {
   cyCutDate: string;
   drayageCostJpy: number;
   sellingRateJpy: number;
+  sellItems?: DrayageChargeItem[];
+  costItems?: DrayageChargeItem[];
+  sellSubtotalJpy?: number;
+  sellTaxJpy?: number;
+  costSubtotalJpy?: number;
+  costTaxJpy?: number;
+  linkedInvoiceId?: string;
+  linkedInvoiceNo?: string;
   status: DrayageStatus;
   driverContact?: string;
   remarks?: string;

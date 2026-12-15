@@ -494,15 +494,21 @@ export function buildAllBackupTabValues(
       'CY Cut Date',
       'Drayage Cost (JPY)',
       'Selling Rate (JPY)',
-      'Margin (JPY)',
+      'Profit / Loss (JPY)',
+      'Margin %',
+      'Linked Invoice No',
       'Status',
       'Driver Contact',
       'Remarks',
       'Last Updated By',
       'Updated At',
     ],
-    ...sortedDrayages.map((d) =>
-      [
+    ...sortedDrayages.map((d) => {
+      const cost = d.drayageCostJpy || 0;
+      const sell = d.sellingRateJpy || 0;
+      const pl = sell - cost;
+      const marginPct = sell > 0 ? `${Math.round((pl / sell) * 1000) / 10}%` : cost > 0 ? '-100%' : '0%';
+      return [
         d.id,
         d.drayageNo,
         d.date,
@@ -516,16 +522,18 @@ export function buildAllBackupTabValues(
         d.pickupDate,
         d.deliveryDate,
         d.cyCutDate,
-        d.drayageCostJpy,
-        d.sellingRateJpy,
-        (d.sellingRateJpy || 0) - (d.drayageCostJpy || 0),
+        cost,
+        sell,
+        pl,
+        marginPct,
+        d.linkedInvoiceNo || '',
         d.status,
         d.driverContact || '',
         d.remarks || '',
         formatUpdatedByCell(d),
         d.updatedAt,
-      ].map(safeCell)
-    ),
+      ].map(safeCell);
+    }),
   ];
 
   // 5. Freight Invoices
